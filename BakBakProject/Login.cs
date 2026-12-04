@@ -14,7 +14,6 @@ namespace BakBakProject
         {
             InitializeComponent();
 
-            // Real placeholders instead of pre-filled text the user has to delete
             guna2TextBox1.DefaultText = "";
             guna2TextBox1.Text = "";
             guna2TextBox1.PlaceholderText = "Username";
@@ -22,13 +21,13 @@ namespace BakBakProject
             guna2TextBox2.Text = "";
             guna2TextBox2.PlaceholderText = "Password";
             guna2TextBox2.UseSystemPasswordChar = true;
-            Ui.AddPasswordToggle(guna2TextBox2);   // eye icon: show / hide password
+            Ui.AddPasswordToggle(guna2TextBox2);
 
             guna2Button3.Text = "Sign In";
 
-            guna2Button1.Click += (s, e) => SelectRole(UserRole.Admin);   // ADMIN
-            guna2Button2.Click += (s, e) => SelectRole(UserRole.Staff);   // STAFF
-            guna2Button3.Click += (s, e) => SignIn();                     // Sign In
+            guna2Button1.Click += (s, e) => SelectRole(UserRole.Admin);
+            guna2Button2.Click += (s, e) => SelectRole(UserRole.Staff);
+            guna2Button3.Click += (s, e) => SignIn();
 
             guna2TextBox1.KeyDown += EnterKeySignsIn;
             guna2TextBox2.KeyDown += EnterKeySignsIn;
@@ -39,10 +38,9 @@ namespace BakBakProject
 
             CenterWhenResized();
 
-            Shown += (s, e) => DataTools.CheckSchema(this);   // warns if AddFeatures.sql was not run
+            Shown += (s, e) => DataTools.CheckSchema(this);
         }
 
-        // Keep the picture + sign-in card centered, also when the window is maximized / full screen
         private void CenterWhenResized()
         {
             Rectangle group = Rectangle.Union(pictureBox1.Bounds, guna2Panel4.Bounds);
@@ -62,7 +60,6 @@ namespace BakBakProject
         private CheckBox _remember;
         private Label _caps;
 
-        // "Remember username" tick box and a Caps Lock warning (built in code)
         private void AddRememberAndCapsLock()
         {
             _remember = new CheckBox();
@@ -88,7 +85,7 @@ namespace BakBakProject
             _caps.ForeColor = Color.Firebrick;
             _caps.BackColor = Color.Transparent;
             _caps.Visible = false;
-            _caps.Location = new Point(guna2Button3.Left, guna2Button3.Bottom + 34);   // below the links, overlaps nothing
+            _caps.Location = new Point(guna2Button3.Left, guna2Button3.Bottom + 34);
             guna2TextBox2.Parent.Controls.Add(_caps);
             _caps.BringToFront();
 
@@ -98,7 +95,6 @@ namespace BakBakProject
             guna2TextBox2.LostFocus += (s, e) => _caps.Visible = false;
         }
 
-        // "Forgot password?" under the Sign In button (built in code, no designer change)
         private void AddForgotLink()
         {
             var link = new LinkLabel();
@@ -162,6 +158,14 @@ namespace BakBakProject
                 return;
             }
 
+            if (result == LoginResult.Inactive)
+            {
+                MessageBox.Show("This user is inactive. Please ask an admin to make the account active again.", "User inactive",
+                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                guna2TextBox2.Clear();
+                return;
+            }
+
             if (result != LoginResult.Ok)
             {
                 MessageBox.Show("Invalid username, password, or role.", "Login failed",
@@ -176,17 +180,20 @@ namespace BakBakProject
             StoreInfo.RememberUser(_remember != null && _remember.Checked ? username : "");
 
             try { Repo.FixProductStatuses(); } catch (Exception) { }
-            SavedSession.Save(userId);                   // stay signed in if the program is closed without logging out
-            DataTools.EnsureRecoveryKey(this);           // first sign-in: shows the recovery key once (admin and staff)
+            SavedSession.Save(userId);
+            DataTools.EnsureRecoveryKey(this);
 
             if (_selectedRole == UserRole.Admin)
             {
-                DataTools.ShowAdminAlerts(this);     // low stock / expiring / sales so far
-                DataTools.AutoBackup();              // once a day, in the background
+                DataTools.ShowAdminAlerts(this);
+                DataTools.AutoBackup();
                 Nav.GoTo(this, new AdminDashboard());
             }
             else
+            {
+                DataTools.ShowStaffAlerts(this);
                 Nav.GoTo(this, new StaffChickens());
+            }
         }
     }
 }

@@ -13,7 +13,7 @@ Windows Forms (.NET) application with a SQL Server database (`BakBakDB`). Two ro
 | Sell: menu cards, cart, notes, hold/recall, discount (Senior/PWD 20% or custom), payment (cash/GCash/card), change, receipt | - | yes |
 | Orders: today or any past day, reprint receipt, refund an item, void an order (reason required) | - | yes |
 | Dashboard: totals, low stock, recent products, today's sales, best seller, sales trend | yes | - |
-| Products, Suppliers, Users, Categories: add, edit, archive (restore from Settings > Archive), restock, record wastage | yes | - |
+| Products, Suppliers, Users, Categories: add, edit, archive (restore from Settings > Archive (one tab each for Products, Suppliers, Categories, Users)), restock, record wastage | yes | - |
 | Reports (11): products, low stock, expiring, sales by day / product / cashier, stock movements, activity log, day closings, wastage, reorder list. Date range and cashier filters, print/PDF, CSV | yes | - |
 | Settings: prices (also by %), store/receipt details, general options, backup/restore, CSV import, archive/restore, end-of-day close | yes | - |
 | Change own password, own profile (name menu, top right) | yes | yes |
@@ -22,7 +22,7 @@ Windows Forms (.NET) application with a SQL Server database (`BakBakDB`). Two ro
 - **Placing an order is one database transaction.** Stock is re-checked with a lock, prices are read from the database (not from the screen), the discount and total are computed on the server side of the app, and the order and its lines are saved together or not at all.
 - **Stock** is deducted by a database trigger when order lines are inserted. Voids and refunds put stock back. Restocks, wastage, voids, refunds and product edits each write a **Stock Movement** row, so manual stock changes can be traced.
 - **Voided orders** are kept (marked Voided) and excluded from sales totals. Refunds keep the original sale and record the refunded amount.
-- **Nothing is ever deleted.** "Delete" on a product, supplier, user or category **archives** it: the row stays in the database (flagged `IsArchived`, with who archived it and when), is hidden from every list, menu, sign-in and current report, and can be restored in Settings > Archive. Past sales, stock history and the activity log keep their names. Archiving a category archives its products; a supplier with active products can't be archived.
+- **Nothing is ever deleted.** "Delete" on a product, supplier, user or category **archives** it: the row stays in the database (flagged `IsArchived`, with who archived it and when), is hidden from every list, menu, sign-in and current report, and can be restored in Settings > Archive (one tab each for Products, Suppliers, Categories, Users). Past sales, stock history and the activity log keep their names. Archiving a category archives its products; a supplier with active products can't be archived.
 - **End-of-day close** compares counted cash with the day's cash sales and stores the result.
 
 ## 4. Security
@@ -83,3 +83,20 @@ The sign-in screen stays centered when maximized. Stock labels on the menu are p
 - An admin setting a new password for a user also ends that user's saved sign-in.
 - Lists keep their scroll position and selected row when they refresh.
 - Status colours in Products: green Available, red Out of Stock, grey Discontinued. The out-of-stock / low-stock reminders show only when the stock number was changed.
+- Voiding an order that had a partial refund now restocks only what was not already refunded (before, the refunded items were counted twice).
+- An order with the same product on two cart lines is checked against stock as one total.
+
+## Reports: charts and headline numbers
+Each report tab shows a chart and four headline numbers above the table, worked out from the same filters: Products (status donut, stock value), Low Stock (lowest items), Expiring (days left), Reorder (suggested quantities), Sales by Day (revenue line, best day, average order), Sales by Product (top products), Sales by Cashier, Stock Movements (units by reason), Wastage (reason donut, value lost), Day Closings (over/short per closing), Activity Log (actions by type).
+
+## Settings > General (this computer)
+Till: start as Take-out, receipt after order, Senior/PWD %. Stock and prices: default minimum stock, expires-soon days, reorder multiple, big-restock and big-price-change confirmations, admin sign-in summary. Sign-in and security: idle sign-out, stay signed in and for how many days, lock after N wrong passwords for N minutes, shortest password. Screens: refresh interval. "Restore defaults" resets the tab. Stored in %AppData%\BakBak\store.ini.
+
+## Database setup script
+`BakBakDB_FullSetup.sql` creates the whole database (tables, constraints, indexes, views, triggers) and starter data: an `admin` account (password `admin123`, change it), categories, a supplier and the 73-item menu with placeholder prices. It can be run on an existing database too: it only adds what is missing. `AddFeatures.sql` remains as the small upgrade-only script.
+
+## Reports: period and dates
+The Period box (All dates, Today, Last 7 days, Last 30 days, This month, Custom) fills From and To and refreshes the report straight away; editing either date by hand switches to Custom and also refreshes. Dates apply to the time-based reports (sales, stock movements, wastage, day closings, activity log); on the product-list reports they are greyed out. The cashier filter was removed (Sales by Cashier shows everyone side by side).
+
+## Archive filters
+Settings > Archive has Search, Archived by, From/To dates and Clear above the four tabs; the filters apply to every tab and the tab counts follow them.

@@ -3,7 +3,6 @@ using System.Text;
 
 namespace BakBakProject
 {
-    /// <summary>Store details printed on receipts. Saved per Windows user in %AppData%\BakBak\store.ini.</summary>
     internal static class StoreInfo
     {
         public static string Name = "BAKBAK";
@@ -13,13 +12,35 @@ namespace BakBakProject
         public static string Footer = "Thank you!";
         public static int AutoLogoutMinutes = 10;
         public static bool AutoBackup = true;
-        public static bool KeepSignedIn = true;       // resume the last sign-in if the program was closed without logging out
-        public static int RefreshSeconds = 15;        // how often the till and dashboard re-read stock and prices
-        public static bool ReceiptAfterOrder = true;  // open the receipt after each order
-        public static bool AlertsAtSignIn = true;     // low-stock / expiry summary when an admin signs in
-        public static bool StartTakeOut = false;      // new orders start as Take-out instead of Dine-in
-        public static int DefaultMinStock = 10;       // minimum stock suggested for a new product
-        public static int SeniorPct = 20;             // Senior Citizen / PWD discount
+        public static bool KeepSignedIn = true;
+        public static int RefreshSeconds = 15;
+        public static bool ReceiptAfterOrder = true;
+        public static bool AlertsAtSignIn = true;
+        public static bool StartTakeOut = false;
+        public static int DefaultMinStock = 10;
+        public static int SeniorPct = 20;
+        public static int ExpiryWarnDays = 7;
+        public static int LargeRestock = 500;
+        public static int PriceChangePct = 50;
+        public static int ReorderMultiplier = 2;
+        public static int MinPasswordLength = 6;
+        public static int SessionDays = 7;
+        public static int MaxAttempts = 5;
+        public static int LockMinutes = 5;
+
+        private static void Num(string text, ref int field, int min, int max)
+        {
+            int n;
+            if (int.TryParse(text, out n) && n >= min && n <= max) field = n;
+        }
+
+        public static void ResetGeneral()
+        {
+            AutoLogoutMinutes = 10; AutoBackup = true; KeepSignedIn = true; RefreshSeconds = 15;
+            ReceiptAfterOrder = true; AlertsAtSignIn = true; StartTakeOut = false; DefaultMinStock = 10; SeniorPct = 20;
+            ExpiryWarnDays = 7; LargeRestock = 500; PriceChangePct = 50; ReorderMultiplier = 2;
+            MinPasswordLength = 6; SessionDays = 7; MaxAttempts = 5; LockMinutes = 5;
+        }
 
         private static string FilePath
         {
@@ -65,6 +86,14 @@ namespace BakBakProject
                             int sp;
                             if (int.TryParse(value, out sp) && sp >= 1 && sp <= 100) SeniorPct = sp;
                             break;
+                        case "ExpiryWarnDays": Num(value, ref ExpiryWarnDays, 1, 90); break;
+                        case "LargeRestock": Num(value, ref LargeRestock, 10, 100000); break;
+                        case "PriceChangePct": Num(value, ref PriceChangePct, 5, 500); break;
+                        case "ReorderMultiplier": Num(value, ref ReorderMultiplier, 1, 10); break;
+                        case "MinPasswordLength": Num(value, ref MinPasswordLength, 4, 32); break;
+                        case "SessionDays": Num(value, ref SessionDays, 1, 60); break;
+                        case "MaxAttempts": Num(value, ref MaxAttempts, 3, 20); break;
+                        case "LockMinutes": Num(value, ref LockMinutes, 1, 120); break;
                         case "RefreshSeconds":
                             int sec;
                             if (int.TryParse(value, out sec) && sec >= 5 && sec <= 300) RefreshSeconds = sec;
@@ -84,11 +113,13 @@ namespace BakBakProject
                 "AutoLogoutMinutes=" + AutoLogoutMinutes, "AutoBackup=" + (AutoBackup ? "1" : "0"), "KeepSignedIn=" + (KeepSignedIn ? "1" : "0"),
                 "ReceiptAfterOrder=" + (ReceiptAfterOrder ? "1" : "0"), "AlertsAtSignIn=" + (AlertsAtSignIn ? "1" : "0"),
                 "RefreshSeconds=" + RefreshSeconds,
-                "StartTakeOut=" + (StartTakeOut ? "1" : "0"), "DefaultMinStock=" + DefaultMinStock, "SeniorPct=" + SeniorPct
+                "StartTakeOut=" + (StartTakeOut ? "1" : "0"), "DefaultMinStock=" + DefaultMinStock, "SeniorPct=" + SeniorPct,
+                "ExpiryWarnDays=" + ExpiryWarnDays, "LargeRestock=" + LargeRestock, "PriceChangePct=" + PriceChangePct,
+                "ReorderMultiplier=" + ReorderMultiplier, "MinPasswordLength=" + MinPasswordLength, "SessionDays=" + SessionDays,
+                "MaxAttempts=" + MaxAttempts, "LockMinutes=" + LockMinutes
             });
         }
 
-        // remembered username on the sign-in screen
         private static string UserFile
         {
             get { return Path.Combine(Path.GetDirectoryName(FilePath), "lastuser.txt"); }
@@ -112,7 +143,6 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>Unexpected errors are written to %AppData%\BakBak\errors.log and shown in plain words.</summary>
     internal static class ErrorLog
     {
         public static string Folder
@@ -129,7 +159,7 @@ namespace BakBakProject
                     DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") + "  " + Session.DisplayName + Environment.NewLine +
                     ex + Environment.NewLine + new string('-', 60) + Environment.NewLine);
             }
-            catch (Exception) { /* logging must never cause another error */ }
+            catch (Exception) {  }
         }
 
         public static void Report(Exception ex)
@@ -146,10 +176,8 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>Extra queries used by the added features.</summary>
     internal static class RepoExtras
     {
-        /// <summary>Orders of one day (same columns as Repo.TodaysOrders).</summary>
         public static DataTable OrdersOn(DateTime day)
         {
             return Db.Query(
@@ -161,7 +189,6 @@ namespace BakBakProject
                 Db.P("@d", day.Date));
         }
 
-        /// <summary>Last sign-in and sales totals for the profile screen.</summary>
         public static DataRow ProfileExtra(int userId)
         {
             DataTable t = Db.Query(
@@ -182,7 +209,6 @@ namespace BakBakProject
                 Db.P("@n", count), Db.P("@u", userId));
         }
 
-        /// <summary>Sales per day for the last N days (completed orders only), oldest first.</summary>
         public static DataTable SalesTrend(int days)
         {
             return Db.Query(
@@ -193,7 +219,6 @@ namespace BakBakProject
                 Db.P("@n", days));
         }
 
-        /// <summary>Raises (or lowers) prices by a percent for a category or for everything. Returns rows changed.</summary>
         public static int BulkPrice(int? categoryId, decimal percent, bool wholePesos)
         {
             string round = wholePesos ? "ROUND(UnitPrice * (1 + @pct / 100.0), 0)" : "ROUND(UnitPrice * (1 + @pct / 100.0), 2)";
@@ -208,7 +233,6 @@ namespace BakBakProject
 
     internal static class MoreDialogs
     {
-        /// <summary>Asks category + percent, confirms, applies. Returns true if prices changed.</summary>
         public static bool BulkPrice(IWin32Window owner)
         {
             DataTable cats = Repo.Categories("");
@@ -250,7 +274,6 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>Sales per day as a bar chart (last 7 / 14 / 30 days). Drawn in code.</summary>
     internal sealed class SalesTrendForm : Form
     {
         private readonly ComboBox _range = new ComboBox();
@@ -328,7 +351,6 @@ namespace BakBakProject
                     return;
                 }
 
-                // one slot per calendar day, including days with no sales
                 int days = Days;
                 DateTime start = DateTime.Today.AddDays(-(days - 1));
                 var revenue = new decimal[days];

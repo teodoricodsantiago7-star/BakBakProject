@@ -7,11 +7,6 @@ using Guna.UI2.WinForms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Handles moving between forms, sidebar wiring, logout, and the user badge.
-    /// The app runs on an ApplicationContext so any form can be the "main" form
-    /// and the app only exits when the current one is closed.
-    /// </summary>
     internal static class Nav
     {
         private static ApplicationContext _context;
@@ -22,14 +17,13 @@ namespace BakBakProject
             return _context;
         }
 
-        /// <summary>Open <paramref name="next"/> in the same spot and close <paramref name="current"/>.</summary>
         public static void GoTo(Form current, Form next)
         {
             next.StartPosition = FormStartPosition.Manual;
             next.Location = current.Location;
-            next.WindowState = current.WindowState;
+            next.WindowState = next is Login ? current.WindowState : FormWindowState.Maximized;
 
-            _context.MainForm = next;   // switch first so closing 'current' doesn't exit the app
+            _context.MainForm = next;
             next.Show();
             current.Close();
         }
@@ -52,7 +46,6 @@ namespace BakBakProject
             GoTo(current, new Login());
         }
 
-        /// <summary>Signs out without asking (inactivity). Closes any open popup first.</summary>
         public static void ForceLogout(string reason)
         {
             Form main = _context == null ? null : _context.MainForm;
@@ -63,21 +56,17 @@ namespace BakBakProject
             Session.Clear();
 
             foreach (Form f in new System.Collections.Generic.List<Form>(Application.OpenForms.Cast<Form>()))
-                if (f != main && f.Modal) f.Close();     // payment / receipt / price popups
+                if (f != main && f.Modal) f.Close();
 
             GoTo(main, new Login());
             MessageBox.Show("You were logged out because of " + reason + ".", "BakBak",
                 MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
-        /// <summary>Re-opens the same screen so it shows fresh data.</summary>
         public static void Reload(Form current)
         {
             GoTo(current, (Form)Activator.CreateInstance(current.GetType()));
         }
-
-        // Sidebar wiring. Buttons are found by their caption (Dashboard, Products, Orders, Logout ...),
-        // so renaming a control in the designer does not break the navigation.
 
         private static List<Guna2Button> AllButtons(Control root)
         {
@@ -101,7 +90,6 @@ namespace BakBakProject
             return buttons.FirstOrDefault(b => string.Equals((b.Text ?? "").Trim(), text, StringComparison.OrdinalIgnoreCase));
         }
 
-        /// <summary>Admin screens: Dashboard / Products / Suppliers / Reports / Users / Settings / Logout + user badge.</summary>
         public static void WireAdmin(Form owner)
         {
             List<Guna2Button> all = AllButtons(owner);
@@ -115,7 +103,6 @@ namespace BakBakProject
             ApplyUserBadge(owner);
         }
 
-        /// <summary>Staff screens: Orders / Others / Chickens / Logout, Dine-in / Take-out + user badge.</summary>
         public static void WireStaff(Form owner)
         {
             List<Guna2Button> all = AllButtons(owner);
@@ -140,17 +127,15 @@ namespace BakBakProject
             button.Cursor = Cursors.Hand;
             button.Click += (s, e) =>
             {
-                if (owner is T) return;          // already on this page
+                if (owner is T) return;
                 GoTo(owner, new T());
             };
         }
 
-        // Header badge: the label in the top-right panel (label13) shows who is signed in
-
         private static void ApplyUserBadge(Form form)
         {
             Label badge = form.Controls.Find("label13", true).OfType<Label>().FirstOrDefault();
-            if (badge == null || Session.Role == UserRole.None) return;   // e.g. opened straight from the designer
+            if (badge == null || Session.Role == UserRole.None) return;
 
             badge.Text = Session.DisplayName;
             badge.AutoSize = false;
@@ -158,12 +143,16 @@ namespace BakBakProject
                 badge.Parent.Controls.OfType<Control>().FirstOrDefault(c => c is Guna2Button);
             badge.Width = logout != null ? Math.Max(60, logout.Left - badge.Left - 6) : 160;
             badge.AutoEllipsis = true;
+            Font baseFont = badge.Font;
+            float size = baseFont.Size;
+            while (size > 8F && TextRenderer.MeasureText(badge.Text, new Font(baseFont.FontFamily, size, baseFont.Style)).Width > badge.Width) size -= 0.5F;
+            if (size != baseFont.Size) badge.Font = new Font(baseFont.FontFamily, size, baseFont.Style);
 
-            // click the name for the account menu
             var menu = new ContextMenuStrip();
             menu.Items.Add("My profile...", null, (s, e) => ProfileForm.Open(form, Session.UserId));
             menu.Items.Add("Change my password...", null, (s, e) => DataTools.ChangeMyPassword(form));
             menu.Items.Add("Recovery key...", null, (s, e) => DataTools.NewRecoveryKey(form));
+            menu.Items.Add("Activity log...", null, (s, e) => ActivityForm.Open(form));
             if (Session.Role == UserRole.Admin)
             {
                 menu.Items.Add(new ToolStripSeparator());
@@ -178,14 +167,13 @@ namespace BakBakProject
             badge.Click += (s, e) => menu.Show(Cursor.Position);
         }
 
-        // Keyboard shortcuts on the staff screens: F2 place order, F3 hold, F4 recall, + / - quantity, Delete remove
         public static void WireShortcuts(Form form, CartPanel cart)
         {
             form.KeyPreview = true;
             form.KeyDown += (s, e) =>
             {
-                if (form.ActiveControl is TextBoxBase) return;   // typing in a search box
-                bool inCart = cart.ContainsFocus;                 // + - Delete only act while the cart has focus
+                if (form.ActiveControl is TextBoxBase) return;
+                bool inCart = cart.ContainsFocus;
                 bool handled = true;
                 switch (e.KeyCode)
                 {
@@ -202,8 +190,6 @@ namespace BakBakProject
                 if (handled) { e.Handled = true; e.SuppressKeyPress = true; }
             };
         }
-
-        // Dine-in / Take-out toggle
 
         public static void WireOrderType(Guna2Button dineIn, Guna2Button takeOut)
         {

@@ -2,7 +2,6 @@ using System.Data;
 
 namespace BakBakProject
 {
-    /// <summary>Add, edit and delete categories (opened from Settings). Built in code.</summary>
     internal sealed class CategoriesForm : Form
     {
         private readonly DataGridView _grid = new DataGridView();

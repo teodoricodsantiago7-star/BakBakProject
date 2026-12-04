@@ -2,10 +2,6 @@ using System.Data;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Profile of a user: who they are, today's and all-time numbers, last sign-in and recent activity.
-    /// Your own profile (name menu) also has "Change password"; admins can view anyone's from Users.
-    /// </summary>
     internal sealed class ProfileForm : Form
     {
         private static readonly Color Yellow = Color.FromArgb(255, 255, 128);
@@ -44,9 +40,8 @@ namespace BakBakProject
             ShowInTaskbar = false;
             BackColor = Color.Cornsilk;
             Font = new Font("Segoe UI", 10F);
-            ClientSize = new Size(560, 600);
+            ClientSize = new Size(560, 680);
 
-            // avatar with initials
             string initials = Initials(name);
             var avatar = new Panel { Location = new Point(24, 20), Size = new Size(76, 76), BackColor = Color.Transparent };
             avatar.Paint += (s, e) =>
@@ -71,13 +66,12 @@ namespace BakBakProject
                 Location = new Point(118, 66), Size = new Size(420, 26), ForeColor = Color.DimGray
             });
 
-            // details
             int y = 114;
             Action<string, string> line = (caption, value) =>
             {
                 Controls.Add(new Label { Text = caption, Location = new Point(28, y), Size = new Size(170, 24), ForeColor = Color.DimGray });
                 Controls.Add(new Label { Text = value, Location = new Point(204, y), Size = new Size(330, 24), Font = new Font("Segoe UI", 10F, FontStyle.Bold), AutoEllipsis = true });
-                y += 28;
+                y += 24;
             };
             Action<string> heading = text =>
             {
@@ -107,7 +101,7 @@ namespace BakBakProject
             list.GridLines = true;
             list.HeaderStyle = ColumnHeaderStyle.Nonclickable;
             list.Location = new Point(24, y);
-            list.Size = new Size(512, 600 - y - 70);
+            list.Size = new Size(512, 680 - y - 70);
             list.Columns.Add("When", 130);
             list.Columns.Add("Action", 120);
             list.Columns.Add("Detail", 240);
@@ -120,18 +114,7 @@ namespace BakBakProject
             }
             Controls.Add(list);
 
-            int bottom = 600 - 52;
-            if (own)
-            {
-                var pw = new Button
-                {
-                    Text = "Change password...", Size = new Size(180, 36), Location = new Point(24, bottom),
-                    FlatStyle = FlatStyle.Flat, BackColor = Yellow, Font = new Font("Segoe UI", 10F, FontStyle.Bold), Cursor = Cursors.Hand
-                };
-                pw.Click += (s, e) => DataTools.ChangeMyPassword(this);
-                Controls.Add(pw);
-            }
-
+            int bottom = 680 - 52;
             var close = new Button
             {
                 Text = "Close", Size = new Size(110, 36), Location = new Point(426, bottom),

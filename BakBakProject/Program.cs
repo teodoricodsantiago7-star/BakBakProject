@@ -2,15 +2,11 @@ namespace BakBakProject
 {
     internal static class Program
     {
-        /// <summary>
-        ///  The main entry point for the application.
-        /// </summary>
         [STAThread]
         static void Main()
         {
             ApplicationConfiguration.Initialize();
 
-            // anything unexpected: say so in plain words, write it to the error log, keep the till running
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
             Application.ThreadException += (s, e) => ErrorLog.Report(e.Exception);
             AppDomain.CurrentDomain.UnhandledException += (s, e) =>
@@ -20,9 +16,8 @@ namespace BakBakProject
             };
 
             StoreInfo.Load();
-            IdleGuard.Start(StoreInfo.AutoLogoutMinutes);   // log out after 10 minutes without mouse or keyboard use
-            
-            // closed without logging out? sign the same person straight back in
+            IdleGuard.Start(StoreInfo.AutoLogoutMinutes);
+
             Form first;
             if (SavedSession.TryResume())
             {
@@ -31,6 +26,7 @@ namespace BakBakProject
             }
             else
                 first = new Login();
+            if (!(first is Login)) first.WindowState = FormWindowState.Maximized;
             Application.Run(Nav.CreateContext(first));
         }
     }

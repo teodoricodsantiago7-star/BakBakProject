@@ -5,10 +5,6 @@ using System.Data.SqlClient;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Thin SQL Server helper. The connection string "BakBakDB" lives in App.config.
-    /// Always pass user input through parameters (Db.P), never by string concatenation.
-    /// </summary>
     internal static class Db
     {
         private static string ConnectionString
@@ -72,10 +68,6 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>
-        /// Runs several commands as one all-or-nothing unit (used when placing an order).
-        /// Anything thrown inside <paramref name="work"/> rolls everything back.
-        /// </summary>
         public static T InTransaction<T>(Func<SqlConnection, SqlTransaction, T> work)
         {
             using (var conn = OpenConnection())
@@ -95,13 +87,11 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>Name of the database in the connection string.</summary>
         public static string DatabaseName
         {
             get { return new SqlConnectionStringBuilder(ConnectionString).InitialCatalog; }
         }
 
-        /// <summary>Runs one long command (backup) with no timeout.</summary>
         public static object ExecuteLong(string sql, params SqlParameter[] parameters)
         {
             using (var conn = OpenConnection())
@@ -113,7 +103,6 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>Runs a command on the master database (needed to restore the app's own database).</summary>
         public static void ExecuteOnMaster(string sql, params SqlParameter[] parameters)
         {
             var builder = new SqlConnectionStringBuilder(ConnectionString);
@@ -131,7 +120,6 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>Builds a safe LIKE pattern: %text% with wildcard characters escaped.</summary>
         public static string Like(string text)
         {
             text = (text ?? "").Replace("[", "[[]").Replace("%", "[%]").Replace("_", "[_]");

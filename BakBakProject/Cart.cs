@@ -16,10 +16,6 @@ namespace BakBakProject
         public decimal Total { get { return Price * Quantity; } }
     }
 
-    /// <summary>
-    /// The order being built by the cashier. Static so it survives moving between the
-    /// Chickens / Others / Orders screens.
-    /// </summary>
     internal static class Cart
     {
         private static readonly List<CartLine> _lines = new List<CartLine>();
@@ -62,7 +58,6 @@ namespace BakBakProject
             return true;
         }
 
-        /// <summary>+1 / -1 on an existing line. Going to zero removes it.</summary>
         public static bool TryChange(int productId, int delta, out string message)
         {
             message = null;
@@ -101,13 +96,17 @@ namespace BakBakProject
             Raise();
         }
 
+        public static void Touch()
+        {
+            Raise();
+        }
+
         public static void Clear()
         {
             _lines.Clear();
             Raise();
         }
 
-        /// <summary>Replaces the order with copies of the given lines (recall of a held order).</summary>
         public static void Load(IEnumerable<CartLine> lines)
         {
             _lines.Clear();
@@ -121,6 +120,45 @@ namespace BakBakProject
         }
     }
 
+    internal static class CartRefresh
+    {
+        public static string Run()
+        {
+            if (Cart.Lines.Count == 0) return null;
+            string ids = string.Join(",", Cart.Lines.Select(l => l.ProductId.ToString()));
+            System.Data.DataTable t = Db.Query("SELECT ProductID, UnitPrice, CurrentStock, Status FROM Products WHERE IsArchived = 0 AND ProductID IN (" + ids + ")");
+            var notes = new List<string>();
+
+            foreach (CartLine l in Cart.Lines.ToList())
+            {
+                System.Data.DataRow r = t.Select("ProductID = " + l.ProductId).FirstOrDefault();
+                int stock = r == null ? 0 : Convert.ToInt32(r["CurrentStock"]);
+                bool sellable = r != null && Convert.ToString(r["Status"]) == "Available" && stock > 0;
+                if (!sellable)
+                {
+                    Cart.Remove(l.ProductId);
+                    notes.Add(l.Display + " is no longer available and was removed.");
+                    continue;
+                }
+
+                decimal price = Convert.ToDecimal(r["UnitPrice"]);
+                if (price != l.Price)
+                {
+                    notes.Add(l.Display + " price changed: " + Ui.Peso(l.Price) + " -> " + Ui.Peso(price) + ".");
+                    l.Price = price;
+                }
+                l.Stock = stock;
+                if (l.Quantity > stock)
+                {
+                    notes.Add("Only " + stock + " left of " + l.Display + "; quantity lowered from " + l.Quantity + ".");
+                    l.Quantity = stock;
+                }
+            }
+            Cart.Touch();
+            return notes.Count == 0 ? null : string.Join("\r\n", notes);
+        }
+    }
+
     internal sealed class HeldOrder
     {
         public string Label;
@@ -130,9 +168,27 @@ namespace BakBakProject
 
         public int Items { get { return Lines.Sum(l => l.Quantity); } }
         public decimal Total { get { return Lines.Sum(l => l.Total); } }
+
+        public bool Matches(string q)
+        {
+            if (string.IsNullOrWhiteSpace(q)) return true;
+            foreach (string word in q.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                bool hit =
+                    Contains(Label, word) || Contains(OrderType, word) ||
+                    Contains(Total.ToString("0.##"), word) || Contains(Time.ToString("hh:mm tt"), word) ||
+                    Lines.Any(l => Contains(l.Display, word) || Contains(l.Note, word));
+                if (!hit) return false;
+            }
+            return true;
+        }
+
+        private static bool Contains(string text, string word)
+        {
+            return text != null && text.IndexOf(word, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
     }
 
-    /// <summary>Orders parked while the cashier serves someone else. Kept in memory for the session.</summary>
     internal static class HeldOrders
     {
         private static readonly List<HeldOrder> _held = new List<HeldOrder>();
@@ -183,10 +239,12 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>Pick a held order to bring back (or discard).</summary>
     internal sealed class HeldOrdersForm : System.Windows.Forms.Form
     {
+        private readonly System.Windows.Forms.TextBox _search = new System.Windows.Forms.TextBox();
         private readonly System.Windows.Forms.ListBox _list = new System.Windows.Forms.ListBox();
+        private readonly System.Windows.Forms.Label _details = new System.Windows.Forms.Label();
+        private readonly List<HeldOrder> _shown = new List<HeldOrder>();
         public HeldOrder Chosen;
 
         public HeldOrdersForm()
@@ -197,20 +255,46 @@ namespace BakBakProject
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new System.Drawing.Size(460, 330);
+            ClientSize = new System.Drawing.Size(520, 470);
             BackColor = System.Drawing.Color.Cornsilk;
+            Font = new System.Drawing.Font("Segoe UI", 9.5F);
 
-            _list.Location = new System.Drawing.Point(12, 12);
-            _list.Size = new System.Drawing.Size(436, 258);
+            var lbl = new System.Windows.Forms.Label();
+            lbl.Text = "Search";
+            lbl.Location = new System.Drawing.Point(12, 17);
+            lbl.AutoSize = true;
+            Controls.Add(lbl);
+
+            _search.Location = new System.Drawing.Point(72, 13);
+            _search.Size = new System.Drawing.Size(436, 27);
+            _search.TextChanged += (s, e) => Fill();
+            _search.KeyDown += Search_KeyDown;
+            Controls.Add(_search);
+
+            _list.Location = new System.Drawing.Point(12, 50);
+            _list.Size = new System.Drawing.Size(496, 200);
             _list.Font = new System.Drawing.Font("Segoe UI", 10F);
+            _list.IntegralHeight = false;
             _list.DoubleClick += (s, e) => Recall();
+            _list.SelectedIndexChanged += (s, e) => ShowDetails();
+            _list.KeyDown += (s, e) =>
+            {
+                if (e.KeyCode == System.Windows.Forms.Keys.Enter) { e.SuppressKeyPress = true; Recall(); }
+            };
             Controls.Add(_list);
+
+            _details.Location = new System.Drawing.Point(12, 258);
+            _details.Size = new System.Drawing.Size(496, 140);
+            _details.BackColor = System.Drawing.Color.White;
+            _details.BorderStyle = System.Windows.Forms.BorderStyle.FixedSingle;
+            _details.Padding = new System.Windows.Forms.Padding(6);
+            Controls.Add(_details);
 
             var recall = MakeButton("Recall", 12, System.Drawing.Color.FromArgb(255, 255, 128));
             recall.Click += (s, e) => Recall();
             var discard = MakeButton("Discard", 130, System.Drawing.Color.White);
             discard.Click += (s, e) => Discard();
-            var close = MakeButton("Close", 348, System.Drawing.Color.White);
+            var close = MakeButton("Close", 408, System.Drawing.Color.White);
             close.DialogResult = System.Windows.Forms.DialogResult.Cancel;
             Controls.Add(recall);
             Controls.Add(discard);
@@ -218,6 +302,21 @@ namespace BakBakProject
             CancelButton = close;
 
             Fill();
+            Shown += (s, e) => _search.Focus();
+        }
+
+        private void Search_KeyDown(object sender, System.Windows.Forms.KeyEventArgs e)
+        {
+            if (e.KeyCode == System.Windows.Forms.Keys.Down && _list.Items.Count > 0)
+            {
+                e.SuppressKeyPress = true;
+                _list.Focus();
+            }
+            else if (e.KeyCode == System.Windows.Forms.Keys.Enter)
+            {
+                e.SuppressKeyPress = true;
+                Recall();
+            }
         }
 
         private System.Windows.Forms.Button MakeButton(string text, int x, System.Drawing.Color back)
@@ -225,7 +324,7 @@ namespace BakBakProject
             var b = new System.Windows.Forms.Button();
             b.Text = text;
             b.Size = new System.Drawing.Size(100, 34);
-            b.Location = new System.Drawing.Point(x, 284);
+            b.Location = new System.Drawing.Point(x, 418);
             b.FlatStyle = System.Windows.Forms.FlatStyle.Flat;
             b.BackColor = back;
             return b;
@@ -233,28 +332,59 @@ namespace BakBakProject
 
         private void Fill()
         {
+            _shown.Clear();
             _list.Items.Clear();
             foreach (HeldOrder h in HeldOrders.All)
+            {
+                if (!h.Matches(_search.Text)) continue;
+                _shown.Add(h);
                 _list.Items.Add(h.Label + "  -  " + h.OrderType + "  -  " + h.Items + " item(s)  -  " +
-                                Ui.Peso(h.Total) + "  -  " + h.Time.ToString("hh:mm tt"));
+                                Ui.Peso(h.Total) + "  -  " + Ago(h.Time));
+            }
             if (_list.Items.Count > 0) _list.SelectedIndex = 0;
+            else ShowDetails();
+        }
+
+        private static string Ago(DateTime t)
+        {
+            TimeSpan d = DateTime.Now - t;
+            if (d.TotalMinutes < 1) return "just now";
+            if (d.TotalMinutes < 60) return (int)d.TotalMinutes + " min ago";
+            return t.ToString("hh:mm tt");
+        }
+
+        private void ShowDetails()
+        {
+            if (_list.SelectedIndex < 0 || _list.SelectedIndex >= _shown.Count)
+            {
+                _details.Text = HeldOrders.Count == 0 ? "" : "No held order matches your search.";
+                return;
+            }
+            HeldOrder h = _shown[_list.SelectedIndex];
+            var sb = new System.Text.StringBuilder();
+            foreach (CartLine l in h.Lines)
+            {
+                sb.AppendLine(l.Quantity + " x " + l.Display + "   " + Ui.Peso(l.Total));
+                if (!string.IsNullOrEmpty(l.Note)) sb.AppendLine("      note: " + l.Note);
+            }
+            _details.Text = sb.ToString().TrimEnd();
         }
 
         private void Recall()
         {
-            if (_list.SelectedIndex < 0) return;
-            Chosen = HeldOrders.All[_list.SelectedIndex];
+            if (_list.SelectedIndex < 0 || _list.SelectedIndex >= _shown.Count) return;
+            Chosen = _shown[_list.SelectedIndex];
             DialogResult = System.Windows.Forms.DialogResult.OK;
         }
 
         private void Discard()
         {
-            if (_list.SelectedIndex < 0) return;
-            HeldOrder h = HeldOrders.All[_list.SelectedIndex];
+            if (_list.SelectedIndex < 0 || _list.SelectedIndex >= _shown.Count) return;
+            HeldOrder h = _shown[_list.SelectedIndex];
             if (!Ui.Confirm("Discard \"" + h.Label + "\"? Its items are removed for good.")) return;
             HeldOrders.Remove(h);
+            if (HeldOrders.Count == 0) { DialogResult = System.Windows.Forms.DialogResult.Cancel; return; }
             Fill();
-            if (HeldOrders.Count == 0) DialogResult = System.Windows.Forms.DialogResult.Cancel;
         }
     }
 }

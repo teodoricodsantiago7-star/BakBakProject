@@ -1,4 +1,4 @@
--- ====================================================================
+﻿-- ====================================================================
 -- Non-destructive update: payment, voids, stock log, discounts, notes,
 -- login lockout and activity log.
 -- Safe to run more than once. Run in SSMS BEFORE using the new build.
@@ -49,6 +49,24 @@ IF COL_LENGTH('dbo.Orders', 'DiscountType') IS NULL
 GO
 IF COL_LENGTH('dbo.Orders', 'DiscountPercent') IS NULL
     ALTER TABLE dbo.Orders ADD DiscountPercent DECIMAL(5,2) NULL;
+GO
+
+IF OBJECT_ID('dbo.DiscountTypes', 'U') IS NULL
+    CREATE TABLE dbo.DiscountTypes (
+        DiscountTypeID INT IDENTITY(1,1) PRIMARY KEY,
+        Name NVARCHAR(60) NOT NULL UNIQUE,
+        Pct DECIMAL(5,2) NOT NULL CHECK (Pct > 0 AND Pct <= 100),
+        RequiresCard BIT NOT NULL DEFAULT 1,
+        IsActive BIT NOT NULL DEFAULT 1,
+        CreatedAt DATETIME NOT NULL DEFAULT GETDATE());
+GO
+IF NOT EXISTS (SELECT 1 FROM dbo.DiscountTypes)
+    INSERT INTO dbo.DiscountTypes (Name, Pct, RequiresCard) VALUES
+        ('Senior Citizen', 20, 1), ('PWD', 20, 1), ('Solo Parent', 10, 1), ('Member Card', 10, 1);
+GO
+IF COL_LENGTH('dbo.Orders', 'DiscountCardNo') IS NULL
+    ALTER TABLE dbo.Orders ADD DiscountCardNo NVARCHAR(40) NULL, DiscountHolder NVARCHAR(100) NULL, DiscountTypeID INT NULL;
+GO
 GO
 IF COL_LENGTH('dbo.Orders', 'DiscountAmount') IS NULL
     ALTER TABLE dbo.Orders ADD DiscountAmount DECIMAL(10,2) NOT NULL

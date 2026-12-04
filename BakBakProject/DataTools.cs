@@ -11,7 +11,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>One valid line of an imported CSV file.</summary>
     internal sealed class ImportRow
     {
         public string Code;
@@ -25,13 +24,8 @@ namespace BakBakProject
         public DateTime? Expiry;
     }
 
-    /// <summary>The account menu actions: password, backup / restore, CSV import, sign-in summary.</summary>
     internal static class DataTools
     {
-        // =====================================================================
-        // Change my password
-        // =====================================================================
-
         public static void ChangeMyPassword(IWin32Window owner)
         {
             try
@@ -44,7 +38,7 @@ namespace BakBakProject
                 dlg.Saver = () =>
                 {
                     if (tbOld.Text.Length == 0) { Ui.Warn("Enter your current password."); tbOld.Focus(); return false; }
-                    if (tbNew.Text.Length < 6) { Ui.Warn("The new password must be at least 6 characters."); tbNew.Focus(); return false; }
+                    if (tbNew.Text.Length < StoreInfo.MinPasswordLength) { Ui.Warn("The new password must be at least " + StoreInfo.MinPasswordLength + " characters."); tbNew.Focus(); return false; }
                     if (tbNew.Text != tbNew2.Text) { Ui.Warn("The two new passwords don't match."); tbNew2.Focus(); return false; }
                     if (tbNew.Text == tbOld.Text) { Ui.Warn("The new password must be different from the current one."); tbNew.Focus(); return false; }
 
@@ -65,10 +59,6 @@ namespace BakBakProject
             }
         }
 
-        // =====================================================================
-        // End-of-day close
-        // =====================================================================
-
         private static decimal Typed(NumericUpDown n)
         {
             decimal v;
@@ -88,7 +78,6 @@ namespace BakBakProject
             return left.PadRight(space) + right;
         }
 
-        /// <summary>Counts the cash drawer against today's cash sales and prints a close-out summary.</summary>
         public static void EndOfDay(Form owner)
         {
             try
@@ -175,16 +164,6 @@ namespace BakBakProject
             }
         }
 
-        // =====================================================================
-        // Staff profile
-        // =====================================================================
-
-
-        // =====================================================================
-        // Forgot password / recovery key
-        // =====================================================================
-
-        /// <summary>Shows the key once so the admin can write it down.</summary>
         private static void ShowKey(IWin32Window owner, string key, string heading)
         {
             using (var form = new Form())
@@ -236,7 +215,6 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>First admin sign-in: creates and shows a recovery key if there isn't one yet.</summary>
         public static void EnsureRecoveryKey(IWin32Window owner)
         {
             try
@@ -249,11 +227,9 @@ namespace BakBakProject
             }
             catch (Exception)
             {
-                // never block signing in
             }
         }
 
-        /// <summary>Name menu > Recovery key. For safety a key is stored scrambled, so an old one can't be shown again; make a new one instead.</summary>
         public static void NewRecoveryKey(IWin32Window owner)
         {
             try
@@ -274,7 +250,6 @@ namespace BakBakProject
             }
         }
 
-        /// <summary>The "Forgot password?" link on the sign-in screen.</summary>
         public static void ForgotPassword(IWin32Window owner)
         {
             try
@@ -291,7 +266,7 @@ namespace BakBakProject
                 {
                     if (tbUser.Text.Trim().Length == 0 || tbKey.Text.Trim().Length == 0)
                     { Ui.Warn("Enter your username and recovery key."); return false; }
-                    if (tbNew.Text.Length < 6) { Ui.Warn("The new password must be at least 6 characters."); tbNew.Focus(); return false; }
+                    if (tbNew.Text.Length < StoreInfo.MinPasswordLength) { Ui.Warn("The new password must be at least " + StoreInfo.MinPasswordLength + " characters."); tbNew.Focus(); return false; }
                     if (tbNew.Text != tbNew2.Text) { Ui.Warn("The two passwords don't match."); tbNew2.Focus(); return false; }
 
                     if (!Repo.ResetWithRecoveryKey(tbUser.Text.Trim(), tbKey.Text, tbNew.Text))
@@ -313,11 +288,6 @@ namespace BakBakProject
             }
         }
 
-        // =====================================================================
-        // Database check
-        // =====================================================================
-
-        /// <summary>Tells the user when AddFeatures.sql has not been run on this database.</summary>
         public static void CheckSchema(IWin32Window owner)
         {
             try
@@ -348,13 +318,8 @@ namespace BakBakProject
             }
             catch (Exception)
             {
-                // can't reach the database: the sign-in screen already reports that
             }
         }
-
-        // =====================================================================
-        // Admin sign-in summary
-        // =====================================================================
 
         public static void ShowAdminAlerts(IWin32Window owner)
         {
@@ -363,10 +328,20 @@ namespace BakBakProject
             {
                 DataTable low = Repo.LowStock();
                 DataTable exp = Repo.ExpiringSoon();
-                if (low.Rows.Count == 0 && exp.Rows.Count == 0) return;
+                DataTable outs = Repo.OutOfStock();
+                if (low.Rows.Count == 0 && exp.Rows.Count == 0 && outs.Rows.Count == 0) return;
 
                 var sb = new StringBuilder();
                 sb.AppendLine("Welcome, " + Session.DisplayName + ". Things that need attention:");
+
+                if (outs.Rows.Count > 0)
+                {
+                    sb.AppendLine();
+                    sb.AppendLine("OUT OF STOCK (" + outs.Rows.Count + ")");
+                    foreach (DataRow r in outs.Rows.Cast<DataRow>().Take(8))
+                        sb.AppendLine("  - " + Ui.ProductName(r["Name"], r["SizeOrVariant"]));
+                    if (outs.Rows.Count > 8) sb.AppendLine("  ...and " + (outs.Rows.Count - 8) + " more");
+                }
 
                 if (low.Rows.Count > 0)
                 {
@@ -396,18 +371,32 @@ namespace BakBakProject
             }
             catch (Exception)
             {
-                // the summary is a convenience; never block signing in
             }
         }
 
-        // =====================================================================
-        // Backup / restore
-        // =====================================================================
+        public static void ShowStaffAlerts(IWin32Window owner)
+        {
+            if (!StoreInfo.AlertsAtSignIn) return;
+            try
+            {
+                DataTable outs = Repo.OutOfStock();
+                if (outs.Rows.Count == 0) return;
 
-        /// <summary>
-        /// Once a day (first admin sign-in) writes BakBak_auto_yyyyMMdd.bak to SQL Server's backup folder
-        /// and keeps the 7 newest. Runs in the background; problems go to the Activity Log.
-        /// </summary>
+                var sb = new StringBuilder();
+                sb.AppendLine("Welcome, " + Session.DisplayName + ".");
+                sb.AppendLine();
+                sb.AppendLine("OUT OF STOCK (" + outs.Rows.Count + ") - these can't be ordered right now:");
+                foreach (DataRow r in outs.Rows.Cast<DataRow>().Take(12))
+                    sb.AppendLine("  - " + Ui.ProductName(r["Name"], r["SizeOrVariant"]));
+                if (outs.Rows.Count > 12) sb.AppendLine("  ...and " + (outs.Rows.Count - 12) + " more");
+
+                MessageBox.Show(sb.ToString(), "Out of stock", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            catch (Exception)
+            {
+            }
+        }
+
         public static void AutoBackup()
         {
             if (!StoreInfo.AutoBackup) return;
@@ -435,7 +424,7 @@ namespace BakBakProject
                             for (int i = 0; i < old.Length - 7; i++) File.Delete(old[i]);
                         }
                     }
-                    catch (Exception) { /* the folder may belong to another computer; keep the files */ }
+                    catch (Exception) {  }
                 }
                 catch (Exception ex)
                 {
@@ -444,7 +433,6 @@ namespace BakBakProject
                 }
             });
         }
-
 
         public static void Backup(Form owner)
         {
@@ -521,10 +509,6 @@ namespace BakBakProject
             }
         }
 
-        // =====================================================================
-        // CSV import
-        // =====================================================================
-
         public static void ImportProducts(Form owner)
         {
             try
@@ -584,7 +568,6 @@ namespace BakBakProject
                 return result;
             }
 
-            // header -> column index
             var col = new Dictionary<string, int>();
             string[] head = lines[0];
             for (int i = 0; i < head.Length; i++)
@@ -700,7 +683,6 @@ namespace BakBakProject
             return int.TryParse(code.Substring(prefix.Length), out n) ? n : 1;
         }
 
-        /// <summary>Small CSV reader: quoted fields, doubled quotes, commas and line breaks inside quotes.</summary>
         private static List<string[]> ParseCsv(string text)
         {
             var rows = new List<string[]>();

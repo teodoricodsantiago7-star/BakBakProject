@@ -13,7 +13,6 @@ namespace BakBakProject
             Ui.PrepareGrid(dgvRecentProducts);
             Ui.SetupSearch(txtSearchProducts, pictureBox3,
                 "Search by Product Code, Name, or Category", LoadProducts);
-            // stock count, right after the price
             var stockCol = new DataGridViewTextBoxColumn();
             stockCol.Name = "colStock";
             stockCol.HeaderText = "Stock";
@@ -22,7 +21,7 @@ namespace BakBakProject
             dgvRecentProducts.Columns.Insert(Math.Min(5, dgvRecentProducts.Columns.Count), stockCol);
             Ui.AddActionButtons(dgvRecentProducts,
                 ("Edit", EditProduct), ("Restock", RestockProduct), ("Waste", WastageProduct), ("Archive", ArchiveProduct));
-            Ui.OnClick(AddProduct, btnAddProduct, pictureBox2);   // the icon sits on top of the button
+            Ui.OnClick(AddProduct, btnAddProduct, pictureBox2);
 
             Load += (s, e) => LoadProducts("");
         }
@@ -31,7 +30,6 @@ namespace BakBakProject
 
         private void pictureBox2_Click(object sender, EventArgs e)
         {
-
         }
 
         private void Reload()
@@ -51,7 +49,6 @@ namespace BakBakProject
                     Ui.Peso(Convert.ToDecimal(r["UnitPrice"])), r["CurrentStock"], r["Status"]
                 }, "ProductID");
 
-                // low stock in red, out of stock in bold red
                 for (int i = 0; i < table.Rows.Count && i < dgvRecentProducts.Rows.Count; i++)
                 {
                     int stock = Convert.ToInt32(table.Rows[i]["CurrentStock"]);

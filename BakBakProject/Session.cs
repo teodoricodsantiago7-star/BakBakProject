@@ -4,9 +4,6 @@ namespace BakBakProject
 
     internal enum OrderType { DineIn, TakeOut }
 
-    /// <summary>
-    /// Who is logged in right now. Shared by every form.
-    /// </summary>
     internal static class Session
     {
         public static int UserId { get; private set; }

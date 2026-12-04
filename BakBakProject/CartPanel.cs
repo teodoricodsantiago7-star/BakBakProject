@@ -5,10 +5,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// The "current order" box shown on the right side of the staff screens
-    /// (Chickens, Others, Orders). Built in code so no designer changes are needed.
-    /// </summary>
     internal sealed class CartPanel : Panel
     {
         private static readonly Color Yellow = Color.FromArgb(255, 255, 128);
@@ -16,10 +12,8 @@ namespace BakBakProject
         private readonly DataGridView _grid = new DataGridView();
         private readonly Label _total = new Label();
 
-        /// <summary>Raised after an order was saved (the Orders screen refreshes its list).</summary>
         public event EventHandler OrderPlaced;
 
-        /// <summary>Puts the cart under the Dine-in / Take-out buttons of <paramref name="host"/>.</summary>
         public static CartPanel Attach(Control host, int top = 76)
         {
             var panel = new CartPanel();
@@ -40,12 +34,12 @@ namespace BakBakProject
             layout.ColumnCount = 1;
             layout.RowCount = 6;
             layout.BackColor = Color.Black;
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));      // title
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));      // items
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));      // - + Note Remove Clear
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));      // Hold / Recall
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));      // total
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));      // place order
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 38));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 42));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 48));
             Controls.Add(layout);
 
             var title = new Label();
@@ -55,14 +49,13 @@ namespace BakBakProject
             title.Dock = DockStyle.Fill;
             title.TextAlign = ContentAlignment.MiddleLeft;
 
-            // title row: "Current Order" on the left, "Other items" button on the right
             var titleRow = new Panel();
             titleRow.Dock = DockStyle.Fill;
             titleRow.Margin = new Padding(0);
             var more = new Button();
-            more.Text = "Other items...";
+            more.Text = "Other items";
             more.Dock = DockStyle.Right;
-            more.Width = 110;
+            more.Width = 120;
             more.FlatStyle = FlatStyle.Flat;
             more.BackColor = Color.White;
             more.ForeColor = Color.Black;
@@ -148,8 +141,6 @@ namespace BakBakProject
                 _recall.Text = HeldOrders.Count > 0 ? "Recall (" + HeldOrders.Count + ") F4" : "Recall (F4)";
         }
 
-        // ----- called by the buttons and by the keyboard shortcuts -----
-
         public void PlaceOrderNow() { PlaceOrder(); }
         public void ChangeNow(int delta) { ChangeSelected(delta); }
         public void RemoveNow() { RemoveSelected(); }
@@ -190,6 +181,16 @@ namespace BakBakProject
                 Cart.Load(h.Lines);
                 HeldOrders.Remove(h);
                 Session.CurrentOrderType = h.OrderType == "Dine-in" ? OrderType.DineIn : OrderType.TakeOut;
+            }
+
+            try
+            {
+                string changes = CartRefresh.Run();
+                if (changes != null) Ui.Warn("Some items changed since this order was held:\r\n\r\n" + changes);
+            }
+            catch (Exception ex)
+            {
+                Ui.ShowError("Could not check the held items against the current menu.", ex);
             }
         }
 
@@ -339,7 +340,6 @@ namespace BakBakProject
             }
             catch (InvalidOperationException ex)
             {
-                // sold out / unavailable: nothing was saved
                 Ui.Warn(ex.Message + "\r\n\r\nNothing was saved. Adjust the order and try again.");
                 return;
             }
@@ -349,7 +349,6 @@ namespace BakBakProject
                 return;
             }
 
-            // the order is saved; anything below must not look like a failed save
             try
             {
                 if (StoreInfo.ReceiptAfterOrder) Receipt.Show(FindForm(), savedOrderId);

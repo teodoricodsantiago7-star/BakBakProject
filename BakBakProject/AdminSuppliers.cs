@@ -14,7 +14,7 @@ namespace BakBakProject
             Ui.SetupSearch(txtSearchSuppliers, pictureBox3,
                 "Search by Supplier Code, Name, Contact, or City", LoadSuppliers);
             Ui.AddActionButtons(dgvSuppliers, ("Edit", EditSupplier), ("Archive", ArchiveSupplier));
-            Ui.OnClick(AddSupplier, btnAddSupplier, pictureBox2);   // the icon sits on top of the button
+            Ui.OnClick(AddSupplier, btnAddSupplier, pictureBox2);
 
             Load += (s, e) => LoadSuppliers("");
         }

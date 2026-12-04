@@ -14,7 +14,7 @@ namespace BakBakProject
             Ui.SetupSearch(txtSearchUsers, pictureBox3,
                 "Search by Full Name, Username, or Role", LoadUsers);
             Ui.AddActionButtons(dgvUsers, ("View", id => ProfileForm.Open(this, id)), ("Edit", EditUser), ("Archive", ArchiveUser));
-            Ui.OnClick(AddUser, btnAddUser, pictureBox2);   // the icon sits on top of the button
+            Ui.OnClick(AddUser, btnAddUser, pictureBox2);
 
             Load += (s, e) => LoadUsers("");
         }
@@ -28,7 +28,6 @@ namespace BakBakProject
         {
             try
             {
-                // Grid columns: User ID, Full Name, Username (column is still named prodCategory), Role, Status
                 Ui.Fill(dgvUsers, Repo.Users(search), r => new object[]
                 {
                     r["UserID"], r["FullName"], r["Username"], r["Role"], r["Status"]

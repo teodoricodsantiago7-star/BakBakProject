@@ -31,8 +31,6 @@ namespace BakBakProject
             Load += (s, e) => LoadOrders();
         }
 
-        // ----- today's orders (top) and the items of the selected order (bottom) -----
-
         private void BuildHistory()
         {
             var layout = new TableLayoutPanel();
@@ -40,12 +38,11 @@ namespace BakBakProject
             layout.ColumnCount = 1;
             layout.RowCount = 5;
             layout.Padding = new Padding(8);
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));     // title
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));      // today's orders
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));      // gap
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));     // title
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));      // items
-            // the free area between the sidebar and the order panel
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));
+            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 42));
             var host = new Panel();
             host.BackColor = Color.Cornsilk;
             host.Location = new Point(262, 92);
@@ -54,7 +51,6 @@ namespace BakBakProject
             Controls.Add(host);
             host.Controls.Add(layout);
 
-            // title on the left, "view another day" on the right
             var titleRow = new Panel();
             titleRow.Dock = DockStyle.Fill;
             titleRow.Margin = new Padding(0);
@@ -86,9 +82,8 @@ namespace BakBakProject
             _orders.SelectionChanged += (s, e) => ShowLines();
             layout.Controls.Add(_orders, 0, 1);
 
-            // per-row buttons: Receipt / Refund / Void
             Ui.AddActionButtons(_orders, ("Receipt", ShowReceipt), ("Refund", RefundItem), ("Void", VoidOrder));
-            layout.Controls.Add(new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 2);   // small gap
+            layout.Controls.Add(new Panel { Dock = DockStyle.Fill, Margin = new Padding(0) }, 0, 2);
 
             layout.Controls.Add(MakeTitle("Items in the selected order"), 0, 3);
 

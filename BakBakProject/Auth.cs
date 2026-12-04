@@ -4,11 +4,6 @@ using System.Security.Cryptography;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// PBKDF2-SHA256 password hashing. Stored in Users.PasswordHash as:
-    ///   PBKDF2$iterations$saltBase64$hashBase64
-    /// (about 90 characters, well inside VARCHAR(255)).
-    /// </summary>
     internal static class PasswordHasher
     {
         private const int Iterations = 100000;
@@ -48,7 +43,6 @@ namespace BakBakProject
 
             byte[] actual = Derive(password, salt, iterations, expected.Length);
 
-            // constant-time comparison
             int diff = 0;
             for (int i = 0; i < expected.Length; i++)
                 diff |= expected[i] ^ actual[i];
@@ -62,19 +56,13 @@ namespace BakBakProject
         }
     }
 
-    internal enum LoginResult { Ok, Invalid, Locked }
+    internal enum LoginResult { Ok, Invalid, Locked, Inactive }
 
     internal static class Auth
     {
-        public const int MaxAttempts = 5;
-        public const int LockMinutes = 5;
+        public static int MaxAttempts { get { return StoreInfo.MaxAttempts; } }
+        public static int LockMinutes { get { return StoreInfo.LockMinutes; } }
 
-        /// <summary>
-        /// Checks username + password + selected role against the Users table.
-        /// After <see cref="MaxAttempts"/> wrong passwords the account is locked for
-        /// <see cref="LockMinutes"/> minutes (stored in the database, so restarting the app doesn't help).
-        /// Throws if the database can't be reached (the caller shows the error).
-        /// </summary>
         public static LoginResult TryLogin(UserRole role, string username, string password,
                                            out int userId, out string fullName, out int minutesLeft)
         {
@@ -101,7 +89,6 @@ namespace BakBakProject
 
             if (!PasswordHasher.Verify(password, Convert.ToString(row["PasswordHash"])))
             {
-                // count the miss; lock on the 5th
                 Db.Execute(
                     "UPDATE Users SET " +
                     "LockedUntil = CASE WHEN FailedAttempts + 1 >= @max THEN DATEADD(MINUTE, @mins, GETDATE()) ELSE LockedUntil END, " +
@@ -118,7 +105,11 @@ namespace BakBakProject
                 return minutesLeft > 0 ? LoginResult.Locked : LoginResult.Invalid;
             }
 
-            if (Convert.ToString(row["Status"]) != "Active") return LoginResult.Invalid;
+            if (Convert.ToString(row["Status"]) != "Active")
+            {
+                Repo.Log(id, "Login blocked", username + " (inactive)");
+                return LoginResult.Inactive;
+            }
 
             UserRole actual = Convert.ToString(row["Role"]) == "Admin" ? UserRole.Admin : UserRole.Staff;
             if (actual != role) return LoginResult.Invalid;

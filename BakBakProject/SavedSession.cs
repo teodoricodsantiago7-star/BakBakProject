@@ -4,16 +4,8 @@ using System.Text;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// "Stay signed in": if the program is closed without logging out, the next start signs the same person
-    /// straight back in. A random token is kept in %AppData%\BakBak\session.dat on this computer; only its
-    /// hash is stored in the database (Users.SessionHash). Logging out, the idle timeout, a password change,
-    /// archiving the user, or 7 days without use all end it.
-    /// </summary>
     internal static class SavedSession
     {
-        private const int MaxDays = 7;
-
         private static string FilePath
         {
             get { return Path.Combine(ErrorLog.Folder, "session.dat"); }
@@ -25,7 +17,6 @@ namespace BakBakProject
                 return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(token)));
         }
 
-        /// <summary>Remember this sign-in on this computer.</summary>
         public static void Save(int userId)
         {
             try
@@ -43,11 +34,10 @@ namespace BakBakProject
             }
             catch (Exception ex)
             {
-                ErrorLog.Write(ex);   // never block signing in
+                ErrorLog.Write(ex);
             }
         }
 
-        /// <summary>End the saved sign-in (logout, idle timeout, password change...).</summary>
         public static void Forget(int userId)
         {
             try { if (File.Exists(FilePath)) File.Delete(FilePath); } catch (Exception) { }
@@ -59,7 +49,6 @@ namespace BakBakProject
             catch (Exception) { }
         }
 
-        /// <summary>Signs the saved user back in. Returns false (and the login screen is shown) if anything is off.</summary>
         public static bool TryResume()
         {
             try
@@ -75,7 +64,7 @@ namespace BakBakProject
                 DataTable t = Db.Query(
                     "SELECT UserID, FullName, Username, Role FROM Users " +
                     "WHERE UserID = @id AND SessionHash = @h AND Status = 'Active' AND IsArchived = 0 " +
-                    "AND SessionAt > DATEADD(day, -" + MaxDays + ", GETDATE()) " +
+                    "AND SessionAt > DATEADD(day, -" + StoreInfo.SessionDays + ", GETDATE()) " +
                     "AND (LockedUntil IS NULL OR LockedUntil < GETDATE())",
                     Db.P("@id", userId), Db.P("@h", HashOf(token)));
                 if (t.Rows.Count == 0) { Forget(0); return false; }
@@ -91,7 +80,7 @@ namespace BakBakProject
             }
             catch (Exception)
             {
-                return false;   // database unreachable etc.: just show the sign-in screen
+                return false;
             }
         }
     }

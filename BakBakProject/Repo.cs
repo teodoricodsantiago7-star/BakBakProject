@@ -6,10 +6,8 @@ using System.Linq;
 
 namespace BakBakProject
 {
-    /// <summary>All database queries and changes used by the screens.</summary>
     internal static class Repo
     {
-        // "Original" + "2pcs" shown as one text in reports
         private const string ProductLabel =
             "p.Name + CASE WHEN p.SizeOrVariant IS NULL THEN '' ELSE ' (' + p.SizeOrVariant + ')' END";
 
@@ -18,11 +16,6 @@ namespace BakBakProject
             return t.Rows.Count > 0 ? t.Rows[0] : null;
         }
 
-        // =====================================================================
-        // Activity log
-        // =====================================================================
-
-        /// <summary>Records who did what. Never throws: a logging problem must not stop real work.</summary>
         public static void Log(int? userId, string action, string detail)
         {
             try
@@ -57,10 +50,6 @@ namespace BakBakProject
                 Db.P("@from", from), Db.P("@to", to));
         }
 
-        // =====================================================================
-        // Products
-        // =====================================================================
-
         private const string ProductSelect =
             "p.ProductID, p.ProductCode, p.Name, p.SizeOrVariant, c.CategoryName, s.Name AS SupplierName, p.UnitPrice, p.CurrentStock, p.MinimumStockThreshold, p.Status " +
             "FROM Products p " +
@@ -87,13 +76,10 @@ namespace BakBakProject
             return First(Db.Query("SELECT * FROM Products WHERE ProductID = @id", Db.P("@id", id)));
         }
 
-        /// <summary>Saves the product and records any stock change in the stock log.</summary>
         public static void SaveProduct(int? id, string code, string name, string variant,
             int categoryId, int supplierId, decimal price, int stock, int minStock,
             DateTime? expiry, string status, int? originalStock = null)
         {
-            // If the stock box was not changed, don't overwrite the stock: orders may have sold items while the
-            // dialog was open, and writing the old number back would undo them.
             bool keepStock = id.HasValue && originalStock.HasValue && stock == originalStock.Value;
 
             int oldStock = 0;
@@ -103,7 +89,7 @@ namespace BakBakProject
                 if (o != null && o != DBNull.Value) oldStock = Convert.ToInt32(o);
             }
 
-            if (status != "Discontinued") status = stock > 0 ? "Available" : "Out of Stock";   // status follows stock
+            if (status != "Discontinued") status = stock > 0 ? "Available" : "Out of Stock";
             SaveProductCore(id, code, name, variant, categoryId, supplierId, price, keepStock ? (int?)null : stock, minStock, expiry, status);
 
             LogProductSaved(id.HasValue, code, name);
@@ -128,7 +114,6 @@ namespace BakBakProject
             int categoryId, int supplierId, decimal price, int? stock, int minStock,
             DateTime? expiry, string status)
         {
-            // stock == null: leave CurrentStock as it is in the database and work the status out from that
             string sql = id.HasValue
                 ? "UPDATE Products SET ProductCode=@code, Name=@name, SizeOrVariant=@variant, CategoryID=@cat, " +
                   "SupplierID=@sup, UnitPrice=@price, CurrentStock=ISNULL(@stock, CurrentStock), MinimumStockThreshold=@min, " +
@@ -147,7 +132,6 @@ namespace BakBakProject
                 Db.P("@status", status));
         }
 
-        /// <summary>Adds delivered stock (and puts an Out of Stock item back on sale). Logged.</summary>
         public static void Restock(int productId, int qty, string note, int userId)
         {
             Db.InTransaction<int>((conn, tx) =>
@@ -178,7 +162,6 @@ namespace BakBakProject
             Log("Restock", (pr == null ? "#" + productId : Ui.ProductName(pr["Name"], pr["SizeOrVariant"])) + " +" + qty);
         }
 
-        /// <summary>"Delete" = archive: the row stays in the database (sales and stock history keep it) and can be restored.</summary>
         public static void ArchiveProduct(int id)
         {
             DataRow pr = Product(id);
@@ -218,14 +201,13 @@ namespace BakBakProject
                     Ui.Peso(Convert.ToDecimal(pr["UnitPrice"])) + " -> " + Ui.Peso(price));
         }
 
-        /// <summary>Repairs any product whose status contradicts its stock (stock > 0 is never Out of Stock). Discontinued is left alone.</summary>
         public static void FixProductStatuses()
         {
             Db.Execute("UPDATE Products SET Status = 'Available' WHERE Status = 'Out of Stock' AND CurrentStock > 0");
             Db.Execute("UPDATE Products SET Status = 'Out of Stock' WHERE Status = 'Available' AND CurrentStock <= 0");
+            Discounts.EnsureSchema();
         }
 
-        /// <summary>Everything the menu screens need to show a price and stock.</summary>
         public static DataTable MenuProducts()
         {
             return Db.Query(
@@ -233,10 +215,6 @@ namespace BakBakProject
                 "c.CategoryCode, c.CategoryName " +
                 "FROM Products p JOIN Categories c ON c.CategoryID = p.CategoryID WHERE p.IsArchived = 0");
         }
-
-        // =====================================================================
-        // Categories
-        // =====================================================================
 
         public static DataTable Categories(string search)
         {
@@ -264,7 +242,6 @@ namespace BakBakProject
             return Db.Count("SELECT COUNT(*) FROM Products WHERE IsArchived = 0 AND CategoryID = @id", Db.P("@id", id));
         }
 
-        /// <summary>Archives the category and the products in it.</summary>
         public static void ArchiveCategory(int id)
         {
             DataRow row = Category(id);
@@ -283,10 +260,6 @@ namespace BakBakProject
             Db.Execute("UPDATE Categories SET IsArchived = 0, ArchivedAt = NULL, ArchivedBy = NULL WHERE CategoryID = @id", Db.P("@id", id));
             if (row != null) Log("Category restored", Convert.ToString(row["CategoryName"]));
         }
-
-        // =====================================================================
-        // Suppliers
-        // =====================================================================
 
         public static DataTable Suppliers(string search)
         {
@@ -318,7 +291,6 @@ namespace BakBakProject
             return Db.Count("SELECT COUNT(*) FROM Products WHERE IsArchived = 0 AND SupplierID = @id", Db.P("@id", id));
         }
 
-        /// <summary>Archives a supplier that no active product uses any more.</summary>
         public static void ArchiveSupplier(int id)
         {
             int products = ProductCountForSupplier(id);
@@ -339,10 +311,6 @@ namespace BakBakProject
             if (row != null) Log("Supplier restored", Convert.ToString(row["Name"]));
         }
 
-        // =====================================================================
-        // Users
-        // =====================================================================
-
         public static DataTable Users(string search)
         {
             return Db.Query(
@@ -357,7 +325,6 @@ namespace BakBakProject
                 Db.P("@id", id)));
         }
 
-        /// <summary>Pass passwordHash = null to keep the current password.</summary>
         public static void SaveUser(int? id, string fullName, string username, string passwordHash,
                                     string role, string status)
         {
@@ -366,7 +333,6 @@ namespace BakBakProject
                 (id.HasValue && passwordHash != null ? ", password changed" : ""));
         }
 
-        /// <summary>Changes the signed-in person's own password after checking the current one.</summary>
         public static bool ChangeOwnPassword(int userId, string current, string newPassword)
         {
             DataTable t = Db.Query("SELECT PasswordHash FROM Users WHERE UserID = @id", Db.P("@id", userId));
@@ -413,7 +379,6 @@ namespace BakBakProject
             Log("User status", (row == null ? "#" + id : Convert.ToString(row["Username"])) + " -> " + status);
         }
 
-        /// <summary>Archived users can't sign in, but their orders and log entries keep their name.</summary>
         public static void ArchiveUser(int id)
         {
             DataRow row = User(id);
@@ -429,16 +394,11 @@ namespace BakBakProject
             if (row != null) Log("User restored", Convert.ToString(row["Username"]));
         }
 
-        // =====================================================================
-        // Archive (what "delete" really does)
-        // =====================================================================
-
         private static int? Actor
         {
             get { return Session.UserId == 0 ? (int?)null : Session.UserId; }
         }
 
-        /// <summary>Archived rows of one kind: Products, Suppliers, Users or Categories. Columns: ID, Code, Name, Info, ArchivedAt, ArchivedBy.</summary>
         public static DataTable Archived(string kind)
         {
             switch (kind)
@@ -478,10 +438,6 @@ namespace BakBakProject
             }
         }
 
-        // =====================================================================
-        // Codes (PRD-072, CAT-011, SUP-04 ...)
-        // =====================================================================
-
         public static string NextCode(string table, string column, string prefix, int pad)
         {
             object o = Db.Scalar(
@@ -491,10 +447,6 @@ namespace BakBakProject
             int next = ((o == null || o == DBNull.Value) ? 0 : Convert.ToInt32(o)) + 1;
             return prefix + next.ToString(new string('0', pad));
         }
-
-        // =====================================================================
-        // Dashboard
-        // =====================================================================
 
         public static DataTable LowStock()
         {
@@ -507,10 +459,6 @@ namespace BakBakProject
             return Db.Query("SELECT ProductID, ProductCode, Name, SizeOrVariant, ExpirationDate FROM vw_ExpiryReminders " +
                 "WHERE ProductID IN (SELECT ProductID FROM Products WHERE IsArchived = 0) ORDER BY ExpirationDate");
         }
-
-        // =====================================================================
-        // Reports
-        // =====================================================================
 
         private const string ReportJoins =
             "FROM Products p " +
@@ -540,6 +488,22 @@ namespace BakBakProject
                 "AND p.CurrentStock <= p.MinimumStockThreshold AND p.Status = 'Available' " +
                 "ORDER BY p.CurrentStock, p.Name",
                 Db.P("@cat", cat), Db.P("@sup", sup));
+        }
+
+        public static DataTable ReportOutOfStock(int? cat, int? sup)
+        {
+            return Db.Query(
+                ReportColumns + ReportJoins + "WHERE p.IsArchived = 0 AND " + ReportFilter +
+                "AND p.Status = 'Out of Stock' ORDER BY c.CategoryName, p.Name",
+                Db.P("@cat", cat), Db.P("@sup", sup));
+        }
+
+        public static DataTable OutOfStock()
+        {
+            return Db.Query(
+                "SELECT p.ProductID, p.ProductCode, p.Name, p.SizeOrVariant, c.CategoryName, s.Name AS SupplierName " +
+                "FROM Products p JOIN Categories c ON c.CategoryID = p.CategoryID JOIN Suppliers s ON s.SupplierID = p.SupplierID " +
+                "WHERE p.IsArchived = 0 AND p.Status = 'Out of Stock' ORDER BY p.Name");
         }
 
         public static DataTable ReportExpiring(int? cat, int? sup)
@@ -606,14 +570,13 @@ namespace BakBakProject
                 Db.P("@cat", cat), Db.P("@sup", sup), Db.P("@from", from), Db.P("@to", to));
         }
 
-        /// <summary>Low-stock items grouped by supplier with a suggested order quantity (back up to twice the minimum).</summary>
         public static DataTable ReportReorder(int? cat, int? sup)
         {
             return Db.Query(
                 "SELECT s.Name AS [Supplier], p.ProductCode AS [Code], " + ProductLabel + " AS [Product], " +
                 "p.CurrentStock AS [In Stock], p.MinimumStockThreshold AS [Min Stock], " +
-                "CASE WHEN p.MinimumStockThreshold * 2 - p.CurrentStock < 1 THEN 1 " +
-                "     ELSE p.MinimumStockThreshold * 2 - p.CurrentStock END AS [Suggested Order] " +
+                "CASE WHEN p.MinimumStockThreshold * " + StoreInfo.ReorderMultiplier + " - p.CurrentStock < 1 THEN 1 " +
+                "     ELSE p.MinimumStockThreshold * " + StoreInfo.ReorderMultiplier + " - p.CurrentStock END AS [Suggested Order] " +
                 ReportJoins + "WHERE p.IsArchived = 0 AND " + ReportFilter +
                 "AND p.CurrentStock <= p.MinimumStockThreshold AND p.Status <> 'Discontinued' " +
                 "ORDER BY s.Name, p.Name",
@@ -649,10 +612,6 @@ namespace BakBakProject
                 Db.P("@from", from), Db.P("@to", to));
         }
 
-        // =====================================================================
-        // Orders (staff)
-        // =====================================================================
-
         public static DataTable TodaysOrders()
         {
             return Db.Query(
@@ -667,15 +626,11 @@ namespace BakBakProject
         {
             return First(Db.Query(
                 "SELECT o.OrderID, o.OrderDate, o.OrderType, o.TotalAmount, o.Status, o.PaymentMethod, " +
-                "o.AmountTendered, o.DiscountType, o.DiscountPercent, o.DiscountAmount, o.RefundedAmount, u.FullName " +
+                "o.AmountTendered, o.DiscountType, o.DiscountPercent, o.DiscountAmount, o.DiscountCardNo, o.DiscountHolder, o.RefundedAmount, u.FullName " +
                 "FROM Orders o JOIN Users u ON u.UserID = o.UserID WHERE o.OrderID = @id",
                 Db.P("@id", orderId)));
         }
 
-        /// <summary>
-        /// Voids a completed order placed today: puts the stock back, logs it, marks the order
-        /// Voided and takes it out of the daily summary. Throws InvalidOperationException if not allowed.
-        /// </summary>
         public static void VoidOrder(int orderId, int userId, string reason = null)
         {
             Db.InTransaction<int>((conn, tx) =>
@@ -703,8 +658,8 @@ namespace BakBakProject
                 if (!isToday)
                     throw new InvalidOperationException("Only today's orders can be voided.");
 
-                var lines = new List<KeyValuePair<int, int>>();   // product, qty
-                using (var cmd = new SqlCommand("SELECT ProductID, Quantity FROM OrderDetails WHERE OrderID = @id", conn, tx))
+                var lines = new List<KeyValuePair<int, int>>();
+                using (var cmd = new SqlCommand("SELECT ProductID, Quantity - ISNULL(RefundedQty, 0) FROM OrderDetails WHERE OrderID = @id AND Quantity > ISNULL(RefundedQty, 0)", conn, tx))
                 {
                     cmd.Parameters.Add(Db.P("@id", orderId));
                     using (SqlDataReader rd = cmd.ExecuteReader())
@@ -754,7 +709,6 @@ namespace BakBakProject
             Log(userId, "Order voided", "Order #" + orderId + (string.IsNullOrWhiteSpace(reason) ? "" : " - " + reason));
         }
 
-        /// <summary>Lines of an order that still have something left to refund.</summary>
         public static DataTable RefundableLines(int orderId)
         {
             return Db.Query(
@@ -764,10 +718,6 @@ namespace BakBakProject
                 Db.P("@id", orderId));
         }
 
-        /// <summary>
-        /// Refunds part of a completed order from today: stock goes back, the order total and the
-        /// daily summary drop by the refunded amount (after any discount). Returns the money to give back.
-        /// </summary>
         public static decimal RefundItem(int orderId, int productId, int qty, string reason, int userId)
         {
             decimal refund = Db.InTransaction<decimal>((conn, tx) =>
@@ -862,7 +812,6 @@ namespace BakBakProject
             return refund;
         }
 
-        /// <summary>Takes spoiled / expired / damaged stock out of inventory and logs why.</summary>
         public static void RecordWastage(int productId, int qty, string reason, int userId)
         {
             Db.InTransaction<int>((conn, tx) =>
@@ -904,9 +853,6 @@ namespace BakBakProject
             Log(userId, "Wastage", "Product #" + productId + ": " + qty + " - " + reason);
         }
 
-        // ----- end-of-day close -----
-
-        /// <summary>Today's completed sales by payment method.</summary>
         public static DataTable TodayByMethod()
         {
             return Db.Query(
@@ -936,7 +882,6 @@ namespace BakBakProject
             Log(userId, "Day close", "Counted " + Ui.Peso(counted) + ", expected " + Ui.Peso(expected));
         }
 
-        /// <summary>Best sellers over the last <paramref name="days"/> days (1 = today).</summary>
         public static DataTable TopSellers(int days, int count)
         {
             return Db.Query(
@@ -958,26 +903,38 @@ namespace BakBakProject
                 Db.P("@id", orderId));
         }
 
-        /// <summary>
-        /// Saves the order and its lines in one transaction. Prices come from the database (not the
-        /// cart) so a price change made in Settings is always respected. The existing trigger
-        /// deducts the stock. Throws InvalidOperationException with a readable message when an item
-        /// is sold out.
-        /// </summary>
         public static int PlaceOrder(int userId, string orderType, IList<CartLine> lines,
                                      PaymentInfo pay, out decimal total)
         {
             if (pay.DiscountPct < 0 || pay.DiscountPct > 100)
                 throw new InvalidOperationException("The discount must be between 0% and 100%.");
+            if (pay.DiscountTypeId.HasValue)
+            {
+                DataRow type = Discounts.Get(pay.DiscountTypeId.Value);
+                if (type == null || !Convert.ToBoolean(type["IsActive"]))
+                    throw new InvalidOperationException("That discount is no longer available. Pick another one.");
+                pay.DiscountPct = Convert.ToDecimal(type["Pct"]);
+                pay.DiscountType = Convert.ToString(type["Name"]) + " " + pay.DiscountPct.ToString("0.##") + "%";
+                if (Convert.ToBoolean(type["RequiresCard"]) &&
+                    (string.IsNullOrWhiteSpace(pay.CardNo) || string.IsNullOrWhiteSpace(pay.Holder)))
+                    throw new InvalidOperationException("This discount needs the card or ID number and the name on it.");
+            }
+            else if (pay.DiscountPct > 0 && Session.Role != UserRole.Admin)
+                throw new InvalidOperationException("Only an admin can give a custom discount. Pick a discount card instead.");
             decimal discount = 0;
             decimal grand = 0;
 
             int orderId = Db.InTransaction<int>((conn, tx) =>
             {
                 var priced = new List<KeyValuePair<CartLine, decimal>>();
+                var wanted = new Dictionary<int, int>();
 
                 foreach (CartLine line in lines)
                 {
+                    int already;
+                    wanted.TryGetValue(line.ProductId, out already);
+                    wanted[line.ProductId] = already + line.Quantity;
+
                     using (var cmd = new SqlCommand(
                         "SELECT UnitPrice, CurrentStock, Status FROM Products WITH (UPDLOCK, ROWLOCK) WHERE ProductID = @id AND IsArchived = 0",
                         conn, tx))
@@ -994,7 +951,7 @@ namespace BakBakProject
 
                             if (status != "Available")
                                 throw new InvalidOperationException(line.Display + " is not available (" + status + ").");
-                            if (stock < line.Quantity)
+                            if (stock < wanted[line.ProductId])
                                 throw new InvalidOperationException("Only " + stock + " left of " + line.Display + ".");
 
                             priced.Add(new KeyValuePair<CartLine, decimal>(line, price));
@@ -1004,7 +961,7 @@ namespace BakBakProject
 
                 decimal subtotal = priced.Sum(p => p.Value * p.Key.Quantity);
                 discount = Math.Round(subtotal * pay.DiscountPct / 100m, 2, MidpointRounding.AwayFromZero);
-                grand = subtotal - discount;                      // what the customer pays
+                grand = subtotal - discount;
                 decimal paid = pay.Method == "Cash" ? pay.Tendered : grand;
 
                 if (paid < grand)
@@ -1013,8 +970,9 @@ namespace BakBakProject
 
                 int newId;
                 using (var cmd = new SqlCommand(
-                    "INSERT INTO Orders (OrderType, UserID, TotalAmount, PaymentMethod, AmountTendered, DiscountType, DiscountPercent, DiscountAmount) " +
-                    "VALUES (@t, @u, @a, @pm, @tn, @dt, @dp, @da); " +
+                    "INSERT INTO Orders (OrderType, UserID, TotalAmount, PaymentMethod, AmountTendered, DiscountType, DiscountPercent, DiscountAmount, " +
+                    "DiscountTypeID, DiscountCardNo, DiscountHolder) " +
+                    "VALUES (@t, @u, @a, @pm, @tn, @dt, @dp, @da, @dti, @dcn, @dh); " +
                     "SELECT CAST(SCOPE_IDENTITY() AS INT);", conn, tx))
                 {
                     cmd.Parameters.Add(Db.P("@t", orderType));
@@ -1025,6 +983,9 @@ namespace BakBakProject
                     cmd.Parameters.Add(Db.P("@dt", pay.DiscountType));
                     cmd.Parameters.Add(Db.P("@dp", pay.DiscountPct > 0 ? (object)pay.DiscountPct : null));
                     cmd.Parameters.Add(Db.P("@da", discount));
+                    cmd.Parameters.Add(Db.P("@dti", pay.DiscountTypeId));
+                    cmd.Parameters.Add(Db.P("@dcn", string.IsNullOrWhiteSpace(pay.CardNo) ? null : pay.CardNo.Trim()));
+                    cmd.Parameters.Add(Db.P("@dh", string.IsNullOrWhiteSpace(pay.Holder) ? null : pay.Holder.Trim()));
                     newId = (int)cmd.ExecuteScalar();
                 }
 
@@ -1068,14 +1029,11 @@ namespace BakBakProject
             });
 
             total = grand;
+            Log(userId, "Sale", "Order #" + orderId + " (" + orderType + "), " + lines.Sum(l => l.Quantity) + " item(s), " + Ui.Peso(grand) +
+                (discount > 0 ? ", " + pay.DiscountType : "") + ", " + pay.Method);
             return orderId;
         }
 
-        // =====================================================================
-        // Staff profile
-        // =====================================================================
-
-        /// <summary>One person's orders today (completed / voided) and all-time completed orders.</summary>
         public static DataRow UserSummary(int userId)
         {
             return First(Db.Query(
@@ -1086,10 +1044,6 @@ namespace BakBakProject
                 "(SELECT COUNT(*) FROM Orders WHERE UserID = @u AND Status = 'Completed') AS OrdersAllTime",
                 Db.P("@u", userId)));
         }
-
-        // =====================================================================
-        // Forgot password (admin recovery key)
-        // =====================================================================
 
         private const string KeyAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -1104,7 +1058,6 @@ namespace BakBakProject
             return o != null && o != DBNull.Value && Convert.ToString(o).Length > 0;
         }
 
-        /// <summary>Makes a new key (the old one stops working). Only its hash is stored; show the key once.</summary>
         public static string CreateRecoveryKey(int userId)
         {
             var bytes = new byte[16];
@@ -1122,7 +1075,6 @@ namespace BakBakProject
             return key.Substring(0, 4) + "-" + key.Substring(4, 4) + "-" + key.Substring(8, 4) + "-" + key.Substring(12, 4);
         }
 
-        /// <summary>Sets a new password for an active user (admin or staff) who knows the recovery key. The key is then used up.</summary>
         public static bool ResetWithRecoveryKey(string username, string key, string newPassword)
         {
             DataTable t = Db.Query(
@@ -1144,10 +1096,6 @@ namespace BakBakProject
             return true;
         }
 
-        // =====================================================================
-        // Dashboard: today's sales
-        // =====================================================================
-
         public static DataRow TodaySales()
         {
             return First(Db.Query(
@@ -1166,11 +1114,6 @@ namespace BakBakProject
                 Db.P("@n", count));
         }
 
-        // =====================================================================
-        // Backup / restore
-        // =====================================================================
-
-        /// <summary>Folder SQL Server writes backups to by default, or null if it can't tell.</summary>
         public static string DefaultBackupFolder()
         {
             object o = Db.Scalar("SELECT CAST(SERVERPROPERTY('InstanceDefaultBackupPath') AS NVARCHAR(500))");
@@ -1178,7 +1121,6 @@ namespace BakBakProject
             return string.IsNullOrWhiteSpace(path) ? null : path;
         }
 
-        /// <summary>Writes a full backup. The path is on the SQL Server machine.</summary>
         public static void BackupDatabase(string path)
         {
             Db.ExecuteLong("BACKUP DATABASE [" + Db.DatabaseName.Replace("]", "]]") + "] TO DISK = @p WITH INIT, CHECKSUM; SELECT 1;",
@@ -1186,11 +1128,9 @@ namespace BakBakProject
             Log("Backup", path);
         }
 
-        /// <summary>Replaces the whole database with the backup file. Everyone is disconnected.</summary>
         public static void RestoreDatabase(string path)
         {
             string name = "[" + Db.DatabaseName.Replace("]", "]]") + "]";
-            // the log table lives in the database that is about to be replaced, so write the note first
             Log("Restore", path);
 
             Db.ExecuteOnMaster(
@@ -1204,11 +1144,6 @@ namespace BakBakProject
             SqlConnection.ClearAllPools();
         }
 
-        // =====================================================================
-        // CSV import
-        // =====================================================================
-
-        /// <summary>Adds many products in one all-or-nothing step. Returns how many were added.</summary>
         public static int ImportProducts(IList<ImportRow> rows, int userId)
         {
             int added = Db.InTransaction<int>((conn, tx) =>

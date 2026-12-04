@@ -15,18 +15,20 @@ namespace BakBakProject
         private static readonly string[] ReportTypes =
         {
             "List of Products", "Low Stock", "Expiring Soon (30 days)", "Sales by Day", "Sales by Product", "Stock Movements", "Activity Log",
-            "Sales by Cashier", "Day Closings", "Wastage", "Reorder List"
+            "Sales by Cashier", "Day Closings", "Wastage", "Reorder List", "Out of Stock"
         };
 
-        // one tab per report. TabKinds says which report (index into ReportTypes) each tab shows.
         private static readonly string[] TabTitles =
         {
-            "Products", "Low Stock", "Expiring", "Reorder", "Sales by Day", "Sales by Product", "Sales by Cashier",
+            "Products", "Low Stock", "Out of Stock", "Expiring", "Reorder", "Sales by Day", "Sales by Product", "Sales by Cashier",
             "Stock Movements", "Wastage", "Day Closings", "Activity Log"
         };
-        private static readonly int[] TabKinds = { 0, 1, 2, 10, 3, 4, 7, 5, 9, 8, 6 };
+        private static readonly int[] TabKinds = { 0, 1, 11, 2, 10, 3, 4, 7, 5, 9, 8, 6 };
 
         private TabControl _tabs;
+        private Panel _insight;
+        private DataChart _chart;
+        private KpiStrip _kpis;
         private Label _hint;
 
         private int Kind
@@ -34,16 +36,13 @@ namespace BakBakProject
             get { return (_tabs != null && _tabs.SelectedIndex >= 0) ? TabKinds[_tabs.SelectedIndex] : 0; }
         }
 
-        // date range + cashier filters, built in code next to the buttons
         private DateTimePicker _from, _to;
-        private ComboBox _cashier;
-        private readonly List<int?> _cashierIds = new List<int?>();
+        private ComboBox _period;
+        private bool _syncing;
 
-        // index 0 = "All"; the rest line up with the combo box items
         private readonly List<int?> _categoryIds = new List<int?>();
         private readonly List<int?> _supplierIds = new List<int?>();
 
-        /// <summary>Set before opening this screen to start on another report (2 = expiring soon).</summary>
         public static int StartWith = 0;
 
         private bool _loading;
@@ -70,8 +69,6 @@ namespace BakBakProject
             };
         }
 
-        // Report type becomes tabs above the results; Categories and Supplier (plus dates and cashier) stay on top as
-        // filters shared by every tab. Filters that don't make sense for the open tab are greyed out.
         private void BuildTabs()
         {
             cmbReportType.Visible = false;
@@ -86,7 +83,7 @@ namespace BakBakProject
             _hint.Font = new Font("Segoe UI", 9.5F, FontStyle.Italic);
             _hint.TextAlign = ContentAlignment.MiddleLeft;
             _hint.Location = new Point(cmbSupplier.Right + 24, label4.Top);
-            _hint.Size = new Size(Math.Max(120, cmbSupplier.Parent.Width - _hint.Left - 8), cmbSupplier.Bottom - label4.Top);   // wraps onto 2 lines
+            _hint.Size = new Size(Math.Max(120, cmbSupplier.Parent.Width - _hint.Left - 8), cmbSupplier.Bottom - label4.Top);
             cmbSupplier.Parent.Controls.Add(_hint);
 
             Control host = dgvReports.Parent;
@@ -112,9 +109,28 @@ namespace BakBakProject
             };
             _tabs.SelectedIndexChanged += (s, e) => { UpdateFilterState(); AutoGenerate(); };
 
-            // make room: the grid moves down a little under the tab strip
+            const int insightH = 232;
+            _insight = new Panel();
+            _insight.BackColor = Color.Transparent;
+            _insight.SetBounds(dgvReports.Left, 88, host.Width - dgvReports.Left * 2, insightH);
+            _insight.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
+            _chart = new DataChart();
+            _kpis = new KpiStrip();
+            _insight.Controls.Add(_chart);
+            _insight.Controls.Add(_kpis);
+            Action layoutInsight = () =>
+            {
+                int chartW = (int)(_insight.Width * 0.62);
+                _chart.SetBounds(0, 0, chartW, _insight.Height);
+                _kpis.SetBounds(chartW + 12, 0, _insight.Width - chartW - 12, _insight.Height);
+            };
+            _insight.Resize += (s, e) => layoutInsight();
+            layoutInsight();
+            host.Controls.Add(_insight);
+
+            int gridTop = 88 + insightH + 10;
             dgvReports.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            dgvReports.SetBounds(0, 88, 0, Math.Max(200, host.Height - 88 - 14), BoundsSpecified.Y | BoundsSpecified.Height);
+            dgvReports.SetBounds(0, gridTop, 0, Math.Max(150, host.Height - gridTop - 14), BoundsSpecified.Y | BoundsSpecified.Height);
             host.Controls.Add(_tabs);
             _tabs.BringToFront();
         }
@@ -124,7 +140,6 @@ namespace BakBakProject
             if (!_loading) Generate();
         }
 
-        // Date range, cashier, Generate / Print / Export: built in code in the free space right of the filters
         private void BuildToolbar()
         {
             int left = cmbSupplier.Parent.Right + 14;
@@ -151,7 +166,7 @@ namespace BakBakProject
             {
                 var d = new DateTimePicker();
                 d.Format = DateTimePickerFormat.Short;
-                d.ShowCheckBox = true;     // unchecked = no limit
+                d.ShowCheckBox = true;
                 d.Checked = false;
                 d.Width = 120;
                 d.Location = new Point(x, y);
@@ -173,16 +188,23 @@ namespace BakBakProject
                 return b;
             };
 
-            label("From", 0, 4);
-            _from = picker(42, 4);
-            label("To", 176, 4);
-            _to = picker(204, 4);
-            label("Cashier", 338, 4);
-            _cashier = new ComboBox();
-            _cashier.DropDownStyle = ComboBoxStyle.DropDownList;
-            _cashier.Width = 150;
-            _cashier.Location = new Point(400, 4);
-            bar.Controls.Add(_cashier);
+            label("Period", 0, 4);
+            _period = new ComboBox();
+            _period.DropDownStyle = ComboBoxStyle.DropDownList;
+            _period.Width = 130;
+            _period.Location = new Point(56, 4);
+            _period.Items.AddRange(new object[] { "All dates", "Today", "Last 7 days", "Last 30 days", "This month", "Custom" });
+            _period.SelectedIndex = 0;
+            bar.Controls.Add(_period);
+
+            label("From", 200, 4);
+            _from = picker(240, 4);
+            label("To", 372, 4);
+            _to = picker(398, 4);
+
+            _period.SelectedIndexChanged += (s, e) => ApplyPeriod();
+            _from.ValueChanged += (s, e) => DatesEdited();
+            _to.ValueChanged += (s, e) => DatesEdited();
 
             button("Generate", 0, 110, Generate);
             button("Print / PDF", 120, 120, () =>
@@ -190,6 +212,52 @@ namespace BakBakProject
                 ReportPrinter.Print(this, ReportTypes[Kind], dgvReports);
             });
             button("Export CSV", 250, 120, ExportCsv);
+        }
+
+        private void ApplyPeriod()
+        {
+            string choice = Convert.ToString(_period.SelectedItem);
+            if (choice == "Custom") return;
+
+            DateTime today = DateTime.Today;
+            DateTime? from = null, to = null;
+            if (choice == "Today") { from = today; to = today; }
+            else if (choice == "Last 7 days") { from = today.AddDays(-6); to = today; }
+            else if (choice == "Last 30 days") { from = today.AddDays(-29); to = today; }
+            else if (choice == "This month") { from = new DateTime(today.Year, today.Month, 1); to = today; }
+
+            _syncing = true;
+            try
+            {
+                SetPicker(_from, from);
+                SetPicker(_to, to);
+            }
+            finally
+            {
+                _syncing = false;
+            }
+            AutoGenerate();
+        }
+
+        private static void SetPicker(DateTimePicker picker, DateTime? value)
+        {
+            if (value.HasValue) { picker.Value = value.Value; picker.Checked = true; }
+            else picker.Checked = false;
+        }
+
+        private void DatesEdited()
+        {
+            if (_syncing) return;
+            _syncing = true;
+            try
+            {
+                _period.SelectedItem = "Custom";
+            }
+            finally
+            {
+                _syncing = false;
+            }
+            AutoGenerate();
         }
 
         private void LoadFilters()
@@ -203,16 +271,6 @@ namespace BakBakProject
 
                 FillFilter(cmbCategories, _categoryIds, Repo.Categories(""), "CategoryID", "CategoryName");
                 FillFilter(cmbSupplier, _supplierIds, Repo.Suppliers(""), "SupplierID", "Name");
-                _cashier.Items.Clear();
-                _cashierIds.Clear();
-                _cashier.Items.Add("All cashiers");
-                _cashierIds.Add(null);
-                foreach (DataRow r in Repo.UserNames().Rows)
-                {
-                    _cashier.Items.Add(Convert.ToString(r["FullName"]));
-                    _cashierIds.Add(Convert.ToInt32(r["UserID"]));
-                }
-                _cashier.SelectedIndex = 0;
                 UpdateFilterState();
             }
             catch (Exception ex)
@@ -239,21 +297,15 @@ namespace BakBakProject
             box.SelectedIndex = 0;
         }
 
-        // "Sales by Day" has nothing to filter by category or supplier
         private void UpdateFilterState()
         {
             int kind = Kind;
-            // category / supplier: product-based reports only
-            bool products = kind == 0 || kind == 1 || kind == 2 || kind == 4 || kind == 5 || kind == 9 || kind == 10;
+            bool products = kind == 0 || kind == 1 || kind == 11 || kind == 2 || kind == 4 || kind == 5 || kind == 9 || kind == 10;
             cmbCategories.Enabled = products;
             cmbSupplier.Enabled = products;
 
-            // date range: everything that happens over time
             bool dated = kind == 3 || kind == 4 || kind == 5 || kind == 6 || kind == 7 || kind == 8 || kind == 9;
-            if (_from != null) { _from.Enabled = dated; _to.Enabled = dated; }
-
-            // cashier: sales by day / by product
-            if (_cashier != null) _cashier.Enabled = kind == 3 || kind == 4;
+            if (_from != null) { _from.Enabled = dated; _to.Enabled = dated; _period.Enabled = dated; }
 
             if (_hint != null)
             {
@@ -261,7 +313,6 @@ namespace BakBakProject
                 if (products) used.Add("Category");
                 if (products) used.Add("Supplier");
                 if (dated) used.Add("dates");
-                if (kind == 3 || kind == 4) used.Add("cashier");
                 _hint.Text = used.Count == 0 ? "No filters apply to this report."
                     : "Filters used here: " + string.Join(", ", used) + ".";
             }
@@ -287,7 +338,7 @@ namespace BakBakProject
                     Ui.Warn("The From date is after the To date.");
                     return;
                 }
-                int? user = _cashier.Enabled && _cashier.SelectedIndex > 0 ? _cashierIds[_cashier.SelectedIndex] : null;
+                int? user = null;
 
                 DataTable table;
                 switch (Kind)
@@ -302,10 +353,12 @@ namespace BakBakProject
                     case 8: table = Repo.ReportDayClose(from, to); break;
                     case 9: table = Repo.ReportWastage(cat, sup, from, to); break;
                     case 10: table = Repo.ReportReorder(cat, sup); break;
+                    case 11: table = Repo.ReportOutOfStock(cat, sup); break;
                     default: table = Repo.ReportProducts(cat, sup); break;
                 }
 
                 ShowTable(table);
+                UpdateInsight(table);
 
                 string name = ReportTypes[Kind];
                 string range = "";
@@ -321,6 +374,21 @@ namespace BakBakProject
             catch (Exception ex)
             {
                 Ui.ShowError("Could not generate the report.", ex);
+            }
+        }
+
+        private void UpdateInsight(DataTable table)
+        {
+            try
+            {
+                Insight ins = ReportInsights.Build(Kind, table);
+                _chart.Spec = ins.Chart;
+                _kpis.Items = ins.Kpis;
+            }
+            catch (Exception)
+            {
+                _chart.Spec = new ChartSpec { Title = "", Empty = "The chart could not be drawn for this report." };
+                _kpis.Items = null;
             }
         }
 

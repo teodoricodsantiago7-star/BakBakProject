@@ -14,7 +14,6 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>Best sellers as a bar chart (today / last 7 days / last 30 days). Drawn in code.</summary>
     internal sealed class TopSellersForm : Form
     {
         private readonly ComboBox _range = new ComboBox();
@@ -62,7 +61,7 @@ namespace BakBakProject
             top.BringToFront();
 
             _range.SelectedIndexChanged += (s, e) => LoadData();
-            _range.SelectedIndex = 1;      // last 7 days
+            _range.SelectedIndex = 1;
         }
 
         private void LoadData()

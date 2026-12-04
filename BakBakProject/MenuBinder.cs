@@ -6,11 +6,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Which control on the menu screens belongs to which product (by ProductCode in the seed data).
-    /// The key is the control name without its prefix: "lblPriceOriginalChicken6pcs" and
-    /// "btnOriginalChicken6pcs" both become "OriginalChicken6pcs".
-    /// </summary>
     internal static class MenuMap
     {
         public static readonly Dictionary<string, string> Codes = Build();
@@ -24,7 +19,6 @@ namespace BakBakProject
         {
             var map = new Dictionary<string, string>();
 
-            // Rice meals: PRD-001..018 (2pcs, 3pcs per flavor)
             string[] rice = { "Original", "SoyGarlic", "BakbakSpec", "SmokeyBBQ", "JackDaniels",
                               "GarlicParmesan", "Yangnyeom", "SaltedEgg", "WhiteCheddar" };
             for (int i = 0; i < rice.Length; i++)
@@ -33,12 +27,10 @@ namespace BakBakProject
                 map[rice[i] + "RiceMeal3pcs"] = Code(2 + 2 * i);
             }
 
-            // K-pop bowls: PRD-019..021
             map["OriginalKpopBowls"] = Code(19);
             map["BakbakSpecKpopBowls"] = Code(20);
             map["SoyGarlicKpopBowls"] = Code(21);
 
-            // Chicken: PRD-022..039 (6pcs, 12pcs per flavor)
             string[] chicken = { "Original", "BakbakSpec", "SoyGarlic", "SmokeyBBQ", "JackDaniels",
                                  "WhiteCheddar", "GarlicParmesan", "Yangnyeom", "SaltedEgg" };
             for (int i = 0; i < chicken.Length; i++)
@@ -47,18 +39,17 @@ namespace BakBakProject
                 map[chicken[i] + "Chicken12pcs"] = Code(23 + 2 * i);
             }
 
-            // Others
             string[] others =
             {
-                "SamyangCarbonara", "SamyangCarbonaraWithChicken",                                   // 40-41
-                "BBuringkle", "SourCheese", "OriginalCheeseBalls",                                   // 42-44
-                "Sotteok", "SpicyTteokbokki",                                                        // 45-46
-                "PlainFries", "TruffleFries", "NoriNoriFries", "SourCheeseFries", "BBCOverloadFries",// 47-51
-                "BottledWater", "LiptonSoda", "Sprite", "Coke", "RitenLite", "Coke15L",              // 52-57
-                "JinroSoju", "Yakult",                                                               // 58-59
-                "RanchSmall", "RanchLarge", "CheeseSmall", "CheeseLarge",                            // 60-63
-                "KoreanMayoSmall", "KoreanMayoLarge",                                                // 64-65
-                "PlainRice", "KimchiFriedRice", "RadishPickle", "AddSauce", "Kimchi", "KimchiTub"    // 66-71
+                "SamyangCarbonara", "SamyangCarbonaraWithChicken",
+                "BBuringkle", "SourCheese", "OriginalCheeseBalls",
+                "Sotteok", "SpicyTteokbokki",
+                "PlainFries", "TruffleFries", "NoriNoriFries", "SourCheeseFries", "BBCOverloadFries",
+                "BottledWater", "LiptonSoda", "Sprite", "Coke", "RitenLite", "Coke15L",
+                "JinroSoju", "Yakult",
+                "RanchSmall", "RanchLarge", "CheeseSmall", "CheeseLarge",
+                "KoreanMayoSmall", "KoreanMayoLarge",
+                "PlainRice", "KimchiFriedRice", "RadishPickle", "AddSauce", "Kimchi", "KimchiTub"
             };
             for (int i = 0; i < others.Length; i++)
                 map[others[i]] = Code(40 + i);
@@ -66,10 +57,8 @@ namespace BakBakProject
             return map;
         }
 
-        /// <summary>Menu keys that have no card on the screens (they are listed under "Other items").</summary>
         public static readonly HashSet<string> NoCard = new HashSet<string> { "KimchiTub" };
 
-        /// <summary>Codes of the products that have a card on a menu screen.</summary>
         public static HashSet<string> CardCodes()
         {
             var set = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -78,7 +67,6 @@ namespace BakBakProject
             return set;
         }
 
-        // names used on the cards that differ from the key above
         private static readonly Dictionary<string, string> Aliases = new Dictionary<string, string>
         {
             { "SourCheeseCheeseBalls", "SourCheese" },
@@ -88,17 +76,15 @@ namespace BakBakProject
             { "CheeseDipsSmall", "CheeseSmall" },
         };
 
-        /// <summary>Control name -> menu key, or null when the control is not a menu price label / plus button.</summary>
         public static string KeyFor(string controlName)
         {
             string key;
             if (controlName.StartsWith("lblPrice")) key = controlName.Substring(8);
-            else if (controlName.StartsWith("lbPricel")) key = controlName.Substring(8);   // typo in one control name
+            else if (controlName.StartsWith("lbPricel")) key = controlName.Substring(8);
             else if (controlName.StartsWith("btnPlusPrice")) key = controlName.Substring(12);
             else if (controlName.StartsWith("btnPlus")) key = controlName.Substring(7);
             else return null;
 
-            // spellings that exist in the designers
             key = key.Replace("JaclDaniels", "JackDaniels").Replace("BakbakSpecial", "BakbakSpec")
                      .Replace("OriginaChicken", "OriginalChicken");
             if (key.StartsWith("Smokey") && !key.StartsWith("SmokeyBBQ")) key = "SmokeyBBQ" + key.Substring(6);
@@ -108,7 +94,6 @@ namespace BakBakProject
             return key.Length == 0 ? null : key;
         }
 
-        /// <summary>Letters and digits only, lower case ("San Mig Light" -> "sanmiglight").</summary>
         public static string Normalize(string text)
         {
             var sb = new System.Text.StringBuilder();
@@ -130,20 +115,15 @@ namespace BakBakProject
         public readonly List<Control> Buttons = new List<Control>();
     }
 
-    /// <summary>
-    /// Connects the price labels and buttons of a form to the Products table.
-    /// Admin mode: clicking changes the price. Staff mode: clicking adds the item to the order.
-    /// </summary>
     internal static class MenuBinder
     {
-        /// <summary>Binds the form and returns a function that re-reads prices and stock.</summary>
         public static Action Bind(Form form, bool adminMode)
         {
             var labels = new Dictionary<string, List<Control>>();
             var buttons = new Dictionary<string, List<Control>>();
             Collect(form, labels, buttons);
 
-            var states = new Dictionary<string, MenuItemState>();   // key -> state
+            var states = new Dictionary<string, MenuItemState>();
             var resolver = new Resolver(Repo.MenuProducts());
 
             var keys = new HashSet<string>(labels.Keys);
@@ -163,7 +143,6 @@ namespace BakBakProject
                 DataRow row = resolver.Find(key);
                 if (row == null)
                 {
-                    // not in the database (yet)
                     state.ProductId = 0;
                     state.Display = key;
                     state.Status = "Missing";
@@ -186,7 +165,6 @@ namespace BakBakProject
                 foreach (Control c in state.Buttons) { c.Cursor = Cursors.Hand; c.Click += handler; }
             }
 
-            // re-read from the database (after an order or a price change elsewhere)
             return () =>
             {
                 var fresh = new Resolver(Repo.MenuProducts());
@@ -202,7 +180,6 @@ namespace BakBakProject
             };
         }
 
-        /// <summary>Finds the product of a menu key: by its code in MenuMap, else by its name.</summary>
         private sealed class Resolver
         {
             private readonly Dictionary<string, DataRow> _byCode = new Dictionary<string, DataRow>(StringComparer.OrdinalIgnoreCase);
@@ -266,19 +243,15 @@ namespace BakBakProject
 
         private static readonly ToolTip StockTip = new ToolTip();
 
-        /// <summary>
-        /// A small "12 in stock" label next to the price. It is placed only where it overlaps nothing and stays inside
-        /// its card/row (below the price, else left of it); if there is no clean spot the stock shows as a tooltip.
-        /// </summary>
         private static void ShowStock(Control priceLabel, MenuItemState state)
         {
             string text; Color color;
-            if (state.ProductId == 0 || state.Status == "Discontinued") { text = ""; color = Color.Black; }
+            if (state.ProductId == 0) { text = "not in Products"; color = Color.Gray; }
             else if (state.Stock <= 0 || state.Status == "Out of Stock") { text = "0 in stock"; color = Color.Firebrick; }
             else
             {
-                text = state.Stock + " in stock";
-                color = state.Stock <= state.MinStock ? Color.DarkOrange : Color.SeaGreen;
+                text = state.Stock + " in stock" + (state.Status == "Discontinued" ? " (off)" : "");
+                color = state.Status == "Discontinued" ? Color.Gray : (state.Stock <= state.MinStock ? Color.DarkOrange : Color.SeaGreen);
             }
 
             StockTip.SetToolTip(priceLabel, text);
@@ -287,34 +260,42 @@ namespace BakBakProject
             if (stock == null && priceLabel.Tag == null && priceLabel.Parent != null)
             {
                 Font font = new Font("Segoe UI", 8.5F, FontStyle.Bold);
-                Size want = TextRenderer.MeasureText("9999999 in stock", font);
+                Size want = TextRenderer.MeasureText("9999 in stock (off)", font);
                 Control parent = priceLabel.Parent;
-                var spots = new[]
-                {
-                    new Rectangle(priceLabel.Left, priceLabel.Bottom, want.Width, want.Height),                          // below
-                    new Rectangle(priceLabel.Right - want.Width, priceLabel.Bottom, want.Width, want.Height),            // below, right-aligned
-                    new Rectangle(priceLabel.Left - want.Width - 4, priceLabel.Top, want.Width, Math.Max(want.Height, priceLabel.Height)) // left of price
-                };
-                foreach (Rectangle spot in spots)
-                {
-                    if (!parent.ClientRectangle.Contains(spot)) continue;
-                    bool clear = true;
-                    foreach (Control sib in parent.Controls)
-                        if (sib != priceLabel && sib.Visible && sib.Bounds.IntersectsWith(spot)) { clear = false; break; }
-                    if (!clear) continue;
+                int lowest = priceLabel.Bottom;
+                int reach = priceLabel.Left + want.Width;
+                foreach (Control sib in parent.Controls)
+                    if (sib != priceLabel && sib.Visible && !(sib is Label) &&
+                        sib.Right > priceLabel.Left && sib.Left < reach &&
+                        sib.Top < priceLabel.Bottom && sib.Bottom > priceLabel.Top)
+                        lowest = Math.Max(lowest, sib.Bottom);
 
+                bool below = parent.ClientSize.Height - lowest >= want.Height - 2;
+                Rectangle spot;
+                ContentAlignment align;
+                if (below)
+                {
+                    int x = Math.Max(0, Math.Min(priceLabel.Left, parent.ClientSize.Width - want.Width - 2));
+                    spot = new Rectangle(x, lowest, want.Width, want.Height);
+                    align = ContentAlignment.MiddleLeft;
+                }
+                else
+                {
+                    spot = new Rectangle(Math.Max(0, priceLabel.Left - want.Width - 10), priceLabel.Top, want.Width, priceLabel.Height);
+                    align = ContentAlignment.MiddleRight;
+                }
+                {
                     stock = new Label();
                     stock.AutoSize = false;
                     stock.BackColor = Color.Transparent;
                     stock.Font = font;
+                    stock.AutoEllipsis = true;
                     stock.Bounds = spot;
-                    stock.TextAlign = spot.Right <= priceLabel.Left ? ContentAlignment.MiddleRight : ContentAlignment.MiddleLeft;
+                    stock.TextAlign = align;
                     parent.Controls.Add(stock);
                     stock.BringToFront();
                     priceLabel.Tag = stock;
-                    break;
                 }
-                if (stock == null) priceLabel.Tag = "no-spot";   // tooltip only
             }
 
             if (stock != null) { stock.Text = text; stock.ForeColor = color; }

@@ -6,10 +6,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Prints whatever a report grid currently shows. The preview window has a Print button;
-    /// choosing "Microsoft Print to PDF" as the printer gives a PDF file.
-    /// </summary>
     internal static class ReportPrinter
     {
         public static void Print(IWin32Window owner, string title, DataGridView grid)
@@ -54,7 +50,6 @@ namespace BakBakProject
                     float rowH = font.GetHeight(g) + 6;
                     var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
 
-                    // header
                     float x = box.Left;
                     g.FillRectangle(Brushes.LightGray, box.Left, y, box.Width, rowH);
                     for (int c = 0; c < cols.Length; c++)
@@ -65,7 +60,7 @@ namespace BakBakProject
                     }
                     y += rowH;
 
-                    float bottom = box.Bottom - font.GetHeight(g) - 6;   // leave room for the page number
+                    float bottom = box.Bottom - font.GetHeight(g) - 6;
                     while (nextRow < grid.Rows.Count && y + rowH <= bottom)
                     {
                         DataGridViewRow r = grid.Rows[nextRow];
@@ -117,7 +112,7 @@ namespace BakBakProject
             }
 
             float sum = w.Sum();
-            float scale = total / sum;          // stretch or shrink to the page width
+            float scale = total / sum;
             for (int c = 0; c < w.Length; c++) w[c] *= scale;
             return w;
         }

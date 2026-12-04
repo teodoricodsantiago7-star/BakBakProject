@@ -6,10 +6,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// A small "label + field" form built in code, used for every Add / Edit popup.
-    /// Set <see cref="Saver"/>; return true from it when the data was saved.
-    /// </summary>
     internal sealed class FieldDialog : Form
     {
         private int _y = 20;
@@ -57,7 +53,6 @@ namespace BakBakProject
 
             if (password)
             {
-                // eye button: click to show or hide what was typed
                 tb.Width = 228;
                 var eye = new Button();
                 eye.Size = new Size(30, tb.Height + 2);
@@ -88,7 +83,6 @@ namespace BakBakProject
             return Row(label, cb);
         }
 
-        /// <summary>Drop-down filled from a table (shows displayMember, returns valueMember).</summary>
         public ComboBox AddLookup(string label, DataTable table, string valueMember, string displayMember, object selected)
         {
             var cb = new ComboBox();
@@ -111,7 +105,6 @@ namespace BakBakProject
             return Row(label, n);
         }
 
-        /// <summary>Date with a tick box: unticked means "no date".</summary>
         public DateTimePicker AddOptionalDate(string label, DateTime? value)
         {
             var d = new DateTimePicker();
@@ -129,6 +122,8 @@ namespace BakBakProject
             note.AutoSize = false;
             note.ForeColor = Color.DimGray;
             note.Location = new Point(20, _y);
+            int fit = TextRenderer.MeasureText(text ?? "", Font, new Size(410, 0), TextFormatFlags.WordBreak).Height + 6;
+            height = Math.Max(height, fit);
             note.Size = new Size(410, height);
             Controls.Add(note);
             _y += height + 4;
@@ -178,13 +173,15 @@ namespace BakBakProject
         }
     }
 
-    /// <summary>What the cashier chose in the payment popup.</summary>
     internal sealed class PaymentInfo
     {
         public string Method;
         public decimal Tendered;
         public decimal DiscountPct;
         public string DiscountType;
+        public int? DiscountTypeId;
+        public string CardNo;
+        public string Holder;
     }
 
     internal sealed class RefundChoice
@@ -194,7 +191,6 @@ namespace BakBakProject
         public string Reason;
     }
 
-    /// <summary>One method per popup. Each returns true when something was saved.</summary>
     internal static class Dialogs
     {
         private static string Str(DataRow row, string column)
@@ -210,8 +206,6 @@ namespace BakBakProject
             box.Focus();
             return false;
         }
-
-        // ---------- categories ----------
 
         public static bool Category(IWin32Window owner, int? id)
         {
@@ -230,8 +224,6 @@ namespace BakBakProject
             };
             return dlg.Run(owner);
         }
-
-        // ---------- suppliers ----------
 
         public static bool Supplier(IWin32Window owner, int? id)
         {
@@ -261,8 +253,6 @@ namespace BakBakProject
             return s.Length == 0 ? null : s;
         }
 
-        // ---------- products ----------
-
         public static bool Product(IWin32Window owner, int? id)
         {
             DataTable cats = Repo.Categories("");
@@ -287,7 +277,6 @@ namespace BakBakProject
             DateTime? exp = (row != null && row["ExpirationDate"] != DBNull.Value)
                 ? (DateTime?)Convert.ToDateTime(row["ExpirationDate"]) : null;
             DateTimePicker dtExp = dlg.AddOptionalDate("Expiration Date", exp);
-            // Available / Out of Stock is worked out from the stock, so only "Discontinued" is a manual choice
             int originalStock = row != null ? Convert.ToInt32(row["CurrentStock"]) : 0;
             ComboBox cbStatus = dlg.AddCombo("Status", new[] { "Automatic (from stock)", "Discontinued" },
                 row != null && Str(row, "Status") == "Discontinued" ? "Discontinued" : "Automatic (from stock)");
@@ -297,12 +286,10 @@ namespace BakBakProject
                 if (!Need(tbCode, "Product Code") || !Need(tbName, "Name")) return false;
 
                 int stock = (int)nStock.Value;
-                // Status follows stock: stock above 0 is never "Out of Stock", and no stock is never "Available".
                 string status = Convert.ToString(cbStatus.SelectedItem) == "Discontinued"
                     ? "Discontinued"
                     : (stock > 0 ? "Available" : "Out of Stock");
 
-                // ---- warnings and reminders before saving ----
                 string shown = tbName.Text.Trim();
                 int min = (int)nMin.Value;
                 DateTime? expiry = dtExp.Checked ? (DateTime?)dtExp.Value.Date : null;
@@ -328,8 +315,8 @@ namespace BakBakProject
 
                 if (status == "Available" && stockChanged && stock <= min)
                     Ui.Info("Reminder: only " + stock + " in stock, which is at or below the minimum of " + min + ".\r\nConsider restocking soon.");
-                else if (expiry.HasValue && expiry.Value >= DateTime.Today && expiry.Value <= DateTime.Today.AddDays(7))
-                    Ui.Info("Reminder: this product expires on " + expiry.Value.ToString("MMM dd, yyyy") + " (within 7 days).");
+                else if (expiry.HasValue && expiry.Value >= DateTime.Today && expiry.Value <= DateTime.Today.AddDays(StoreInfo.ExpiryWarnDays))
+                    Ui.Info("Reminder: this product expires on " + expiry.Value.ToString("MMM dd, yyyy") + " (within " + StoreInfo.ExpiryWarnDays + " days).");
 
                 if (row != null && Str(row, "Status") == "Out of Stock" && status == "Available")
                     Ui.Info("\"" + shown + "\" has stock again, so it is back on sale.");
@@ -343,8 +330,6 @@ namespace BakBakProject
             };
             return dlg.Run(owner);
         }
-
-        // ---------- users ----------
 
         public static bool User(IWin32Window owner, int? id)
         {
@@ -370,9 +355,9 @@ namespace BakBakProject
                 string hash = null;
                 if (!id.HasValue || tbPw.Text.Length > 0)
                 {
-                    if (tbPw.Text.Length < 6)
+                    if (tbPw.Text.Length < StoreInfo.MinPasswordLength)
                     {
-                        Ui.Warn("The password must be at least 6 characters.");
+                        Ui.Warn("The password must be at least " + StoreInfo.MinPasswordLength + " characters.");
                         tbPw.Focus();
                         return false;
                     }
@@ -410,9 +395,6 @@ namespace BakBakProject
             return dlg.Run(owner);
         }
 
-        // ---------- price (Settings) ----------
-
-        /// <summary>Returns the new price, or null if the person cancelled.</summary>
         public static decimal? Price(IWin32Window owner, string productName, decimal current)
         {
             var dlg = new FieldDialog("Change Price");
@@ -425,8 +407,8 @@ namespace BakBakProject
                 if (n.Value <= 0 &&
                     !Ui.Confirm("The new price is " + Ui.Peso(0) + ", so customers would get this item for free.\r\n\r\nUse it anyway?", "Price is zero"))
                 { n.Focus(); return false; }
-                if (current > 0 && n.Value > 0 && Math.Abs(n.Value - current) / current > 0.5m &&
-                    !Ui.Confirm("This changes the price by more than 50% (" + Ui.PriceTag(current) + " to " + Ui.PriceTag(n.Value) +
+                if (current > 0 && n.Value > 0 && Math.Abs(n.Value - current) / current > StoreInfo.PriceChangePct / 100m &&
+                    !Ui.Confirm("This changes the price by more than " + StoreInfo.PriceChangePct + "% (" + Ui.PriceTag(current) + " to " + Ui.PriceTag(n.Value) +
                                 ").\r\n\r\nIs that right?", "Large price change"))
                 { n.Focus(); return false; }
                 chosen = n.Value;
@@ -435,33 +417,43 @@ namespace BakBakProject
             return dlg.Run(owner) ? (decimal?)chosen : null;
         }
 
-        // ---------- payment (cashier) ----------
-
-        /// <summary>
-        /// Asks for the discount, payment method and amount received.
-        /// Returns null if cancelled. <paramref name="gross"/> is the cart total before discount.
-        /// </summary>
         public static PaymentInfo Payment(IWin32Window owner, decimal gross, string orderType, int items)
         {
             var dlg = new FieldDialog("Payment");
             Label lblSummary = dlg.AddNote("", 58);
-            ComboBox cbDiscount = dlg.AddCombo("Discount",
-                new[] { "None", "Senior Citizen / PWD (" + StoreInfo.SeniorPct + "%)", "Custom %" }, "None");
-            NumericUpDown nPct = dlg.AddNumber("Custom discount %", 10, 2, 100m);
+            bool admin = Session.Role == UserRole.Admin;
+            DataTable types;
+            try { types = Discounts.Active(); }
+            catch (Exception) { types = new DataTable(); }
+            var labels = new List<string> { "None" };
+            foreach (DataRow t in types.Rows)
+                labels.Add(Convert.ToString(t["Name"]) + " (" + Convert.ToDecimal(t["Pct"]).ToString("0.##") + "%)");
+            int customIndex = -1;
+            if (admin) { customIndex = labels.Count; labels.Add("Custom %"); }
+
+            ComboBox cbDiscount = dlg.AddCombo("Discount card", labels, "None");
+            TextBox tbCard = dlg.AddText("Card / ID no.", "", 40);
+            TextBox tbHolder = dlg.AddText("Name on card", "", 100);
+            NumericUpDown nPct = admin ? dlg.AddNumber("Custom discount %", 10, 2, 100m) : null;
             ComboBox cbMethod = dlg.AddCombo("Payment Method", new[] { "Cash", "GCash", "Card", "Other" }, "Cash");
             NumericUpDown nPaid = dlg.AddNumber("Amount Received (₱)", gross, 2, 9999999m);
             Label lblChange = dlg.AddNote("");
             lblChange.Font = new Font(lblChange.Font, FontStyle.Bold);
             lblChange.ForeColor = Color.Black;
 
-            Func<decimal> pct = () =>
+            Func<DataRow> picked = () =>
             {
                 int i = cbDiscount.SelectedIndex;
-                return i == 1 ? (decimal)StoreInfo.SeniorPct : (i == 2 ? nPct.Value : 0m);
+                return i >= 1 && i <= types.Rows.Count ? types.Rows[i - 1] : null;
+            };
+            Func<decimal> pct = () =>
+            {
+                DataRow t = picked();
+                if (t != null) return Convert.ToDecimal(t["Pct"]);
+                return cbDiscount.SelectedIndex == customIndex && nPct != null ? nPct.Value : 0m;
             };
             Func<decimal> due = () => gross - Math.Round(gross * pct() / 100m, 2, MidpointRounding.AwayFromZero);
 
-            // what is typed right now (a NumericUpDown only commits .Value when it loses focus)
             Func<decimal> paidNow = () =>
             {
                 decimal v;
@@ -479,7 +471,12 @@ namespace BakBakProject
                 decimal discount = gross - total;
                 bool cash = Convert.ToString(cbMethod.SelectedItem) == "Cash";
 
-                nPct.Enabled = cbDiscount.SelectedIndex == 2;
+                DataRow pickedType = picked();
+                bool needCard = pickedType != null && Convert.ToBoolean(pickedType["RequiresCard"]);
+                tbCard.Enabled = needCard;
+                tbHolder.Enabled = needCard;
+                if (!needCard) { tbCard.Text = ""; tbHolder.Text = ""; }
+                if (nPct != null) nPct.Enabled = cbDiscount.SelectedIndex == customIndex;
                 nPaid.Enabled = cash;
                 if (!cash) nPaid.Value = Math.Min(total, nPaid.Maximum);
 
@@ -495,17 +492,18 @@ namespace BakBakProject
             cbDiscount.SelectedIndexChanged += (s, e) =>
             {
                 if (cbMethod.SelectedItem != null && Convert.ToString(cbMethod.SelectedItem) == "Cash")
-                    nPaid.Value = Math.Min(due(), nPaid.Maximum);   // suggest the new total
+                    nPaid.Value = Math.Min(due(), nPaid.Maximum);
                 refresh();
             };
-            nPct.ValueChanged += (s, e) =>
-            {
-                nPaid.Value = Math.Min(due(), nPaid.Maximum);
-                refresh();
-            };
+            if (nPct != null)
+                nPct.ValueChanged += (s, e) =>
+                {
+                    nPaid.Value = Math.Min(due(), nPaid.Maximum);
+                    refresh();
+                };
             cbMethod.SelectedIndexChanged += (s, e) => refresh();
             nPaid.ValueChanged += (s, e) => refresh();
-            nPaid.TextChanged += (s, e) => refresh();          // change updates while typing
+            nPaid.TextChanged += (s, e) => refresh();
             nPaid.Enter += (s, e) => nPaid.Select(0, nPaid.Text.Length);
             dlg.Shown += (s, e) => { if (nPaid.Enabled) { nPaid.Focus(); nPaid.Select(0, nPaid.Text.Length); } };
             refresh();
@@ -523,13 +521,24 @@ namespace BakBakProject
                     return false;
                 }
                 decimal p = pct();
+                DataRow chosen = picked();
+                string card = tbCard.Text.Trim();
+                string holder = tbHolder.Text.Trim();
+                if (chosen != null && Convert.ToBoolean(chosen["RequiresCard"]))
+                {
+                    if (card.Length < 3) { Ui.Warn("Enter the discount card or ID number."); tbCard.Focus(); return false; }
+                    if (holder.Length < 2) { Ui.Warn("Enter the name on the card."); tbHolder.Focus(); return false; }
+                }
                 result = new PaymentInfo
                 {
                     Method = m,
                     Tendered = m == "Cash" ? typed : total,
                     DiscountPct = p,
                     DiscountType = p <= 0 ? null
-                        : (cbDiscount.SelectedIndex == 1 ? "Senior/PWD " + StoreInfo.SeniorPct + "%" : "Discount " + p.ToString("0.##") + "%")
+                        : (chosen != null ? Convert.ToString(chosen["Name"]) + " " + p.ToString("0.##") + "%" : "Discount " + p.ToString("0.##") + "%"),
+                    DiscountTypeId = chosen == null ? (int?)null : Convert.ToInt32(chosen["DiscountTypeID"]),
+                    CardNo = card.Length == 0 ? null : card,
+                    Holder = holder.Length == 0 ? null : holder
                 };
                 return true;
             };
@@ -537,9 +546,6 @@ namespace BakBakProject
             return dlg.Run(owner) ? result : null;
         }
 
-        // ---------- void reason (Orders) ----------
-
-        /// <summary>Asks why an order is being voided. Returns the reason, or null if cancelled.</summary>
         public static string VoidReason(IWin32Window owner, int orderId)
         {
             var dlg = new FieldDialog("Void Order #" + orderId);
@@ -557,8 +563,6 @@ namespace BakBakProject
             };
             return dlg.Run(owner) ? reason : null;
         }
-
-        // ---------- refund one item (Orders) ----------
 
         public static RefundChoice Refund(IWin32Window owner, int orderId)
         {
@@ -610,8 +614,6 @@ namespace BakBakProject
             return dlg.Run(owner) ? choice : null;
         }
 
-        // ---------- wastage (Products) ----------
-
         public static bool Wastage(IWin32Window owner, int productId)
         {
             DataRow row = Repo.Product(productId);
@@ -640,8 +642,6 @@ namespace BakBakProject
             return dlg.Run(owner);
         }
 
-        // ---------- restock (Products) ----------
-
         public static bool Restock(IWin32Window owner, int productId)
         {
             DataRow row = Repo.Product(productId);
@@ -661,7 +661,7 @@ namespace BakBakProject
                     return false;
                 }
                 int have = Convert.ToInt32(row["CurrentStock"]);
-                if (nQty.Value >= 500 &&
+                if (nQty.Value >= StoreInfo.LargeRestock &&
                     !Ui.Confirm("Add " + (int)nQty.Value + " to the stock of " + Ui.ProductName(row["Name"], row["SizeOrVariant"]) +
                                 " (now " + have + ")?\r\n\r\nThat is a lot. Check the number.", "Large restock"))
                 { nQty.Focus(); return false; }

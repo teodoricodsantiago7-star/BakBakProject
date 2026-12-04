@@ -3,10 +3,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Signs the user out after a period without mouse or keyboard use
-    /// (so a till left alone is not left open).
-    /// </summary>
     internal static class IdleGuard
     {
         private static int _lastActive = Environment.TickCount;
@@ -19,20 +15,19 @@ namespace BakBakProject
             {
                 switch (m.Msg)
                 {
-                    case 0x0100:   // WM_KEYDOWN
-                    case 0x0102:   // WM_CHAR
-                    case 0x0200:   // WM_MOUSEMOVE
-                    case 0x0201:   // WM_LBUTTONDOWN
-                    case 0x0204:   // WM_RBUTTONDOWN
-                    case 0x020A:   // WM_MOUSEWHEEL
+                    case 0x0100:
+                    case 0x0102:
+                    case 0x0200:
+                    case 0x0201:
+                    case 0x0204:
+                    case 0x020A:
                         _lastActive = Environment.TickCount;
                         break;
                 }
-                return false;   // never swallow the message
+                return false;
             }
         }
 
-        /// <summary>Changes the idle limit while the app is running.</summary>
         public static void SetMinutes(int minutes)
         {
             _limitMs = minutes * 60 * 1000;

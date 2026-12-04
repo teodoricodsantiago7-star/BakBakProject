@@ -8,18 +8,13 @@ using Guna.UI2.WinForms;
 
 namespace BakBakProject
 {
-    /// <summary>Small helpers shared by the forms.</summary>
     internal static class Ui
     {
-        // ---------- formatting ----------
-
-        /// <summary>Two decimals, used in grids, totals and reports (₱1,250.00).</summary>
         public static string Peso(decimal amount)
         {
             return "₱" + amount.ToString("N2");
         }
 
-        /// <summary>Menu-card price: ₱70 when whole, ₱70.50 otherwise.</summary>
         public static string PriceTag(decimal amount)
         {
             return amount == Math.Floor(amount)
@@ -27,15 +22,12 @@ namespace BakBakProject
                 : "₱" + amount.ToString("N2");
         }
 
-        /// <summary>"Original" + "2pcs" =&gt; "Original (2pcs)". Variant is optional.</summary>
         public static string ProductName(object name, object variant)
         {
             string n = Convert.ToString(name);
             string v = (variant == null || variant == DBNull.Value) ? "" : Convert.ToString(variant).Trim();
             return v.Length == 0 ? n : n + " (" + v + ")";
         }
-
-        // ---------- message boxes ----------
 
         public static void Info(string text)
         {
@@ -53,7 +45,6 @@ namespace BakBakProject
                    == DialogResult.Yes;
         }
 
-        /// <summary>Turns common SQL errors into something a person can act on.</summary>
         public static string DbMessage(Exception ex)
         {
             var sql = ex as SqlException;
@@ -73,8 +64,6 @@ namespace BakBakProject
                 "Database error", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
 
-        // ---------- grids ----------
-
         public static void PrepareGrid(DataGridView grid)
         {
             grid.AllowUserToAddRows = false;
@@ -84,11 +73,9 @@ namespace BakBakProject
             grid.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
         }
 
-        /// <summary>Fills a grid whose columns already exist (set in the designer).</summary>
         public static void Fill(DataGridView grid, DataTable table,
                                 Func<DataRow, object[]> toCells, string idColumn = null)
         {
-            // remember where the user was, so auto-refresh doesn't jump back to the top
             int scroll = grid.FirstDisplayedScrollingRowIndex;
             object selectedTag = grid.CurrentRow != null ? grid.CurrentRow.Tag : null;
 
@@ -96,7 +83,7 @@ namespace BakBakProject
             foreach (DataRow row in table.Rows)
             {
                 int index = grid.Rows.Add(toCells(row));
-                if (idColumn != null) grid.Rows[index].Tag = row[idColumn];   // for edit/delete
+                if (idColumn != null) grid.Rows[index].Tag = row[idColumn];
             }
 
             try
@@ -106,20 +93,15 @@ namespace BakBakProject
                         if (r.Tag != null && r.Tag.Equals(selectedTag)) { r.Selected = true; break; }
                 if (scroll > 0 && scroll < grid.Rows.Count) grid.FirstDisplayedScrollingRowIndex = scroll;
             }
-            catch (Exception) { }   // never let cosmetics break loading
+            catch (Exception) { }
         }
 
-        /// <summary>ID stored in the selected row's Tag by Fill(), or null if nothing is selected.</summary>
         public static int? SelectedId(DataGridView grid)
         {
             if (grid.CurrentRow == null || grid.CurrentRow.Tag == null) return null;
             return Convert.ToInt32(grid.CurrentRow.Tag);
         }
 
-        /// <summary>
-        /// Adds a visible button column per action (Edit, Delete ...). Clicking a button selects its row and runs
-        /// the action for that row's id. Works with rows filled by Fill() (the id is in the row's Tag).
-        /// </summary>
         public static void AddActionButtons(DataGridView grid, params (string Text, Action<int> Click)[] actions)
         {
             bool first = true;
@@ -162,7 +144,6 @@ namespace BakBakProject
             };
         }
 
-        /// <summary>Makes one or more controls act as a button (hand cursor + click).</summary>
         public static void OnClick(Action action, params Control[] controls)
         {
             foreach (Control c in controls)
@@ -172,9 +153,6 @@ namespace BakBakProject
             }
         }
 
-        // ---------- show / hide password ----------
-
-        /// <summary>A small eye drawn in code (no image files needed). slashed = "password is visible".</summary>
         public static Bitmap EyeIcon(bool slashed)
         {
             var bmp = new Bitmap(24, 24);
@@ -190,29 +168,22 @@ namespace BakBakProject
             return bmp;
         }
 
-        /// <summary>Puts an eye icon inside a Guna2TextBox that toggles between masked and visible text.</summary>
         public static void AddPasswordToggle(Guna2TextBox box)
         {
-            Image eye = EyeIcon(false);        // shown while the password is hidden
-            Image eyeSlash = EyeIcon(true);    // shown while the password is visible
+            Image eye = EyeIcon(false);
+            Image eyeSlash = EyeIcon(true);
 
             box.IconRightSize = new Size(22, 22);
             box.IconRightCursor = Cursors.Hand;
             box.IconRight = box.UseSystemPasswordChar ? eye : eyeSlash;
             box.IconRightClick += (s, e) =>
             {
-                bool show = box.UseSystemPasswordChar;     // currently hidden -> reveal
+                bool show = box.UseSystemPasswordChar;
                 box.UseSystemPasswordChar = !show;
                 box.IconRight = show ? eyeSlash : eye;
             };
         }
 
-        // ---------- auto refresh ----------
-
-        /// <summary>
-        /// Runs <paramref name="action"/> every few seconds while the form is open, visible and not
-        /// covered by a popup. Errors are ignored (the next tick simply tries again).
-        /// </summary>
         public static void AutoRefresh(Form form, int seconds, Action action)
         {
             var timer = new System.Windows.Forms.Timer { Interval = seconds * 1000 };
@@ -225,11 +196,6 @@ namespace BakBakProject
             timer.Start();
         }
 
-        // ---------- search ----------
-
-        /// <summary>
-        /// Real placeholder text, live search (300 ms after typing stops) and the magnifier button.
-        /// </summary>
         public static void SetupSearch(Guna2TextBox box, Control button,
                                        string placeholder, Action<string> run)
         {

@@ -7,7 +7,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>Builds and shows the text receipt for an order (also used to reprint).</summary>
     internal static class Receipt
     {
         private const int Width = 38;
@@ -66,11 +65,15 @@ namespace BakBakProject
             {
                 sb.AppendLine(Row("Subtotal", Money(total + discount)));
                 sb.AppendLine(Row("Discount (" + Convert.ToString(o["DiscountType"]) + ")", "-" + Money(discount)));
+                if (o["DiscountCardNo"] != DBNull.Value && Convert.ToString(o["DiscountCardNo"]).Length > 0)
+                    sb.AppendLine("   Card/ID: " + Convert.ToString(o["DiscountCardNo"]));
+                if (o["DiscountHolder"] != DBNull.Value && Convert.ToString(o["DiscountHolder"]).Length > 0)
+                    sb.AppendLine("   Name: " + Convert.ToString(o["DiscountHolder"]));
             }
             sb.AppendLine(Row("TOTAL", Money(total)));
             decimal refunded = o["RefundedAmount"] == DBNull.Value ? 0m : Convert.ToDecimal(o["RefundedAmount"]);
             if (refunded > 0) sb.AppendLine(Row("Refunded so far", Money(refunded)));
-            decimal paidTotal = total + refunded;   // what the customer originally paid
+            decimal paidTotal = total + refunded;
 
             if (o["PaymentMethod"] != DBNull.Value)
             {
@@ -90,7 +93,6 @@ namespace BakBakProject
             return sb.ToString();
         }
 
-        /// <summary>A sample receipt with the given store details (Settings preview).</summary>
         public static string Preview(string name, string tagline, string address, string phone, string footer)
         {
             string line = new string('-', Width);

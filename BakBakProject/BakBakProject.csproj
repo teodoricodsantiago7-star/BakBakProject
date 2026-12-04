@@ -29,4 +29,10 @@
     </EmbeddedResource>
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- database scripts travel with the project (shown in Solution Explorer, copied next to the .exe) -->
+    <None Update="BakBakDB_FullSetup.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="AddFeatures.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

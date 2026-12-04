@@ -3,11 +3,6 @@ using System.Text;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Settings, organised in sections (left list): Menu &amp; prices, Store &amp; receipt, General,
-    /// Data &amp; backup, Daily tools, About. Everything is built in code on the blank Settings design.
-    /// Each action lives in exactly one place.
-    /// </summary>
     public partial class AdminSettings : Form
     {
         private static readonly Color Yellow = Color.FromArgb(255, 255, 128);
@@ -16,13 +11,11 @@ namespace BakBakProject
         private readonly List<Button> _navButtons = new List<Button>();
         private Panel _content;
 
-        // menu & prices
         private DataGridView _grid;
         private TextBox _search;
         private ComboBox _category;
         private DataTable _all;
 
-        // data & backup
         private Label _lastBackup;
 
         public AdminSettings()
@@ -33,8 +26,6 @@ namespace BakBakProject
             BuildPage();
             Load += (s, e) => ShowSection("menu");
         }
-
-        // ================= frame: section list on the left, page on the right =================
 
         private void BuildPage()
         {
@@ -66,6 +57,7 @@ namespace BakBakProject
                 { "menu", "Menu && prices" },
                 { "store", "Store && receipt" },
                 { "general", "General" },
+                { "discounts", "Discount cards" },
                 { "data", "Data && backup" },
                 { "archive", "Archive" },
                 { "daily", "Daily tools" },
@@ -94,6 +86,7 @@ namespace BakBakProject
             BuildMenuPage();
             BuildStorePage();
             BuildGeneralPage();
+            BuildDiscountsPage();
             BuildDataPage();
             BuildArchivePage();
             BuildDailyPage();
@@ -107,10 +100,10 @@ namespace BakBakProject
 
             if (key == "menu" && _all == null) LoadPrices();
             if (key == "data") RefreshBackupInfo();
-            if (key == "archive") LoadArchive();
+            if (key == "archive") LoadArchive(true);
+            if (key == "discounts") LoadDiscounts();
         }
 
-        /// <summary>A page with a big title and a one-line explanation. Returns the area for its content.</summary>
         private Panel NewPage(string key, string title, string subtitle)
         {
             var page = new Panel();
@@ -142,7 +135,6 @@ namespace BakBakProject
             return body;
         }
 
-        /// <summary>A row: button on the left, what it does on the right. Rows stack from the top.</summary>
         private static void AddAction(Panel body, string text, string description, Action click)
         {
             var row = new Panel();
@@ -170,7 +162,7 @@ namespace BakBakProject
             row.Controls.Add(b);
             row.Controls.Add(d);
             body.Controls.Add(row);
-            row.BringToFront();   // docked to the top: each new row goes below the previous one
+            row.BringToFront();
         }
 
         private static void AddSpacer(Panel body, int height = 14)
@@ -208,8 +200,6 @@ namespace BakBakProject
             b.Click += (s, e) => click();
             return b;
         }
-
-        // ================= 1. menu & prices =================
 
         private void BuildMenuPage()
         {
@@ -261,7 +251,7 @@ namespace BakBakProject
 
             body.AutoScroll = false;
             body.Controls.Add(_grid);
-            body.Controls.Add(bar);   // added last = docked first = on top; the grid fills the rest
+            body.Controls.Add(bar);
         }
 
         private void LoadPrices()
@@ -276,7 +266,7 @@ namespace BakBakProject
                 foreach (string c in _all.Rows.Cast<DataRow>().Select(r => Convert.ToString(r["CategoryName"])).Distinct().OrderBy(x => x))
                     _category.Items.Add(c);
                 int i = keep == null ? -1 : _category.Items.IndexOf(keep);
-                _category.SelectedIndex = i >= 0 ? i : 0;   // also fills the grid
+                _category.SelectedIndex = i >= 0 ? i : 0;
                 ShowRows();
             }
             catch (Exception ex)
@@ -397,8 +387,6 @@ namespace BakBakProject
             return text.IndexOfAny(new[] { ',', '"', '\r', '\n' }) >= 0 ? "\"" + text.Replace("\"", "\"\"") + "\"" : text;
         }
 
-        // ================= 2. store & receipt =================
-
         private void BuildStorePage()
         {
             Panel body = NewPage("store", "Store & receipt",
@@ -460,30 +448,34 @@ namespace BakBakProject
 
             body.AutoScroll = false;
             body.Controls.Add(previewBox);
-            body.Controls.Add(form);   // added last = docked first = on the left; the preview fills the rest
+            body.Controls.Add(form);
         }
-
-        // ================= 3. general =================
 
         private void BuildGeneralPage()
         {
             Panel body = NewPage("general", "General",
-                "How the till behaves on this computer. Applies to everyone who signs in here.");
+                "Settings for this computer. They apply to everyone who signs in here and are saved as soon as you tick a box or press Apply.");
 
-            AddHeading(body, "Till behaviour");
+            AddHeading(body, "Till");
             AddToggle(body, "New orders start as Take-out (instead of Dine-in)", StoreInfo.StartTakeOut, v => StoreInfo.StartTakeOut = v);
             AddToggle(body, "Show the receipt after each order", StoreInfo.ReceiptAfterOrder, v => StoreInfo.ReceiptAfterOrder = v);
-            AddNumberRow(body, "Senior / PWD", StoreInfo.SeniorPct, 1, 100, "% discount offered at payment",
-                pct => { StoreInfo.SeniorPct = pct; Repo.Log("Setting", "Senior/PWD discount set to " + pct + "%"); });
 
             AddSpacer(body);
-            AddHeading(body, "Inventory");
+            AddHeading(body, "Stock and prices");
             AddNumberRow(body, "Minimum stock", StoreInfo.DefaultMinStock, 0, 10000, "suggested for each new product (low-stock alerts use it)",
                 n => StoreInfo.DefaultMinStock = n);
-            AddToggle(body, "Show the low-stock and expiry summary when an admin signs in", StoreInfo.AlertsAtSignIn, v => StoreInfo.AlertsAtSignIn = v);
+            AddNumberRow(body, "Expires soon", StoreInfo.ExpiryWarnDays, 1, 90, "days before the expiry date to start warning",
+                n => StoreInfo.ExpiryWarnDays = n);
+            AddNumberRow(body, "Reorder up to", StoreInfo.ReorderMultiplier, 1, 10, "x the minimum stock (used by the Reorder report)",
+                n => StoreInfo.ReorderMultiplier = n);
+            AddNumberRow(body, "Confirm big restocks", StoreInfo.LargeRestock, 10, 100000, "units or more: ask \"are you sure?\"",
+                n => StoreInfo.LargeRestock = n);
+            AddNumberRow(body, "Confirm big price changes", StoreInfo.PriceChangePct, 5, 500, "% change or more: ask \"is that right?\"",
+                n => StoreInfo.PriceChangePct = n);
+            AddToggle(body, "Show the out-of-stock, low-stock and expiry summary when someone signs in", StoreInfo.AlertsAtSignIn, v => StoreInfo.AlertsAtSignIn = v);
 
             AddSpacer(body);
-            AddHeading(body, "Screens and security");
+            AddHeading(body, "Sign-in and security");
             AddNumberRow(body, "Sign out after", StoreInfo.AutoLogoutMinutes, 1, 240, "minutes without mouse or keyboard use",
                 minutes =>
                 {
@@ -491,19 +483,48 @@ namespace BakBakProject
                     IdleGuard.SetMinutes(minutes);
                     Repo.Log("Setting", "Auto sign-out set to " + minutes + " minutes");
                 });
-            AddToggle(body, "Stay signed in if the program is closed without logging out (up to 7 days)", StoreInfo.KeepSignedIn,
+            AddToggle(body, "Stay signed in if the program is closed without logging out", StoreInfo.KeepSignedIn,
                 v => { StoreInfo.KeepSignedIn = v; if (!v) SavedSession.Forget(Session.UserId); else SavedSession.Save(Session.UserId); });
+            AddNumberRow(body, "Saved sign-in lasts", StoreInfo.SessionDays, 1, 60, "days (then the password is needed again)",
+                n => StoreInfo.SessionDays = n);
+            AddNumberRow(body, "Lock account after", StoreInfo.MaxAttempts, 3, 20, "wrong passwords in a row",
+                n => { StoreInfo.MaxAttempts = n; Repo.Log("Setting", "Lock after " + n + " wrong passwords"); });
+            AddNumberRow(body, "Lock it for", StoreInfo.LockMinutes, 1, 120, "minutes",
+                n => { StoreInfo.LockMinutes = n; Repo.Log("Setting", "Lock time set to " + n + " minutes"); });
+            AddNumberRow(body, "Shortest password", StoreInfo.MinPasswordLength, 4, 32, "characters (for new and changed passwords)",
+                n => StoreInfo.MinPasswordLength = n);
+            AddNote(body, "Staff can't open the Admin screens, and every sign-in, price change, void and refund is written to the Activity Log (Reports). " +
+                          "Your own password and recovery key are under your name at the top right.");
+
+            AddSpacer(body);
+            AddHeading(body, "Screens");
             AddNumberRow(body, "Refresh every", StoreInfo.RefreshSeconds, 5, 300, "seconds (stock and prices on the till and dashboard)",
                 seconds => StoreInfo.RefreshSeconds = seconds);
 
             AddSpacer(body);
-            AddHeading(body, "Sign-in protection");
+            AddHeading(body, "Maintenance");
+            AddAction(body, "Restore defaults", "Put every setting on this page back to how it was when the program was installed. Store name and receipt text are kept.",
+                () =>
+                {
+                    if (!Ui.Confirm("Put all settings on the General tab back to their defaults?", "Restore defaults")) return;
+                    StoreInfo.ResetGeneral();
+                    IdleGuard.SetMinutes(StoreInfo.AutoLogoutMinutes);
+                    SaveSettings();
+                    Repo.Log("Setting", "General settings restored to defaults");
+
+                    Control old;
+                    if (_pages.TryGetValue("general", out old)) { _content.Controls.Remove(old); old.Dispose(); _pages.Remove("general"); }
+                    BuildGeneralPage();
+                    ShowSection("general");
+                });
+        }
+
+        private static void AddNote(Panel body, string text)
+        {
             var info = new Label
             {
-                Text = "5 wrong passwords in a row lock the account for 5 minutes. Staff can't open the Admin screens, " +
-                       "and every sign-in, price change, void and refund is written to the Activity Log (Reports). " +
-                       "Your own password and recovery key are under your name at the top right.",
-                Dock = DockStyle.Top, Height = 74, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 10F)
+                Text = text, Dock = DockStyle.Top, Height = 52, ForeColor = Color.DimGray,
+                Font = new Font("Segoe UI", 9.5F, FontStyle.Italic)
             };
             body.Controls.Add(info);
             info.BringToFront();
@@ -515,13 +536,12 @@ namespace BakBakProject
             catch (Exception ex) { Ui.Warn("Could not save the setting.\r\n\r\n" + ex.Message); }
         }
 
-        /// <summary>"label  [number]  unit  [Apply]". The number is read from its text (it is not committed until focus leaves).</summary>
         private static void AddNumberRow(Panel body, string caption, int value, int min, int max, string unit, Action<int> apply)
         {
             var row = new Panel { Dock = DockStyle.Top, Height = 52 };
-            var l = new Label { Text = caption, AutoSize = false, Location = new Point(0, 12), Size = new Size(120, 28), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 10F) };
-            var n = new NumericUpDown { Minimum = min, Maximum = max, Value = Math.Min(max, Math.Max(min, value)), Location = new Point(124, 10), Width = 76, Font = new Font("Segoe UI", 10.5F) };
-            var u = new Label { Text = unit, AutoSize = false, Location = new Point(210, 12), Size = new Size(430, 28), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 10F) };
+            var l = new Label { Text = caption, AutoSize = false, Location = new Point(0, 12), Size = new Size(230, 28), TextAlign = ContentAlignment.MiddleLeft, Font = new Font("Segoe UI", 10F) };
+            var n = new NumericUpDown { Minimum = min, Maximum = max, Value = Math.Min(max, Math.Max(min, value)), Location = new Point(236, 10), Width = 84, Font = new Font("Segoe UI", 10.5F) };
+            var u = new Label { Text = unit, AutoSize = false, Location = new Point(330, 12), Size = new Size(430, 28), TextAlign = ContentAlignment.MiddleLeft, ForeColor = Color.DimGray, Font = new Font("Segoe UI", 10F) };
             Button b = SmallButton("Apply", 90, () =>
             {
                 int number;
@@ -534,7 +554,7 @@ namespace BakBakProject
                 SaveSettings();
                 Ui.Info("Saved.");
             });
-            b.Location = new Point(650, 9);
+            b.Location = new Point(770, 9);
             row.Controls.Add(l);
             row.Controls.Add(n);
             row.Controls.Add(u);
@@ -543,7 +563,6 @@ namespace BakBakProject
             row.BringToFront();
         }
 
-        /// <summary>A tick box that saves as soon as it is changed.</summary>
         private static void AddToggle(Panel body, string text, bool value, Action<bool> set)
         {
             var row = new Panel { Dock = DockStyle.Top, Height = 38 };
@@ -554,7 +573,60 @@ namespace BakBakProject
             row.BringToFront();
         }
 
-        // ================= 4. data & backup =================
+        private readonly DataGridView _discountGrid = new DataGridView();
+
+        private void BuildDiscountsPage()
+        {
+            Panel body = NewPage("discounts", "Discount cards",
+                "The discounts staff can give at payment. They pick the card, then type the card or ID number and the name on it.");
+
+            var bar = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 46, WrapContents = false };
+            bar.Controls.Add(SmallButton("Add discount", 140, () => { if (Discounts.Edit(this, null)) LoadDiscounts(); }));
+            bar.Controls.Add(SmallButton("Edit selected", 140, () =>
+            {
+                int? id = Ui.SelectedId(_discountGrid);
+                if (id.HasValue && Discounts.Edit(this, id)) LoadDiscounts();
+            }));
+            bar.Controls.Add(SmallButton("Turn on / off", 140, () =>
+            {
+                int? id = Ui.SelectedId(_discountGrid);
+                if (!id.HasValue) return;
+                DataRow r = Discounts.Get(id.Value);
+                if (r == null) return;
+                Discounts.SetActive(id.Value, !Convert.ToBoolean(r["IsActive"]));
+                LoadDiscounts();
+            }));
+
+            _discountGrid.Dock = DockStyle.Fill;
+            _discountGrid.BackgroundColor = Color.White;
+            _discountGrid.RowHeadersVisible = false;
+            _discountGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            Ui.PrepareGrid(_discountGrid);
+            foreach (string h in new[] { "Discount", "Percent off", "Card / ID number", "Status", "Times used" })
+                _discountGrid.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = h, SortMode = DataGridViewColumnSortMode.NotSortable });
+
+            body.Controls.Add(_discountGrid);
+            body.Controls.Add(bar);
+        }
+
+        private void LoadDiscounts()
+        {
+            try
+            {
+                Ui.Fill(_discountGrid, Discounts.All(), r => new object[]
+                {
+                    Convert.ToString(r["Name"]),
+                    Convert.ToDecimal(r["Pct"]).ToString("0.##") + "%",
+                    Convert.ToBoolean(r["RequiresCard"]) ? "Required" : "Not needed",
+                    Convert.ToBoolean(r["IsActive"]) ? "On" : "Off",
+                    Convert.ToString(r["Used"])
+                }, "DiscountTypeID");
+            }
+            catch (Exception ex)
+            {
+                Ui.ShowError("Could not load the discounts.", ex);
+            }
+        }
 
         private void BuildDataPage()
         {
@@ -595,60 +667,179 @@ namespace BakBakProject
             }
         }
 
-        // ================= archive =================
-
-        private ComboBox _archiveKind;
-        private DataGridView _archiveGrid;
-        private Label _archiveNote;
+        private static readonly string[] ArchiveKinds = { "Products", "Suppliers", "Categories", "Users" };
+        private TabControl _archiveTabs;
+        private TextBox _archiveSearch;
+        private ComboBox _archiveBy;
+        private DateTimePicker _archiveFrom, _archiveTo;
+        private readonly Dictionary<string, DataTable> _archiveData = new Dictionary<string, DataTable>();
+        private readonly Dictionary<string, DataGridView> _archiveGrids = new Dictionary<string, DataGridView>();
 
         private void BuildArchivePage()
         {
             Panel body = NewPage("archive", "Archive",
                 "Archived items are not deleted. They stay in the database and are only hidden from the app. Restore brings them back.");
-
-            var bar = new Panel { Dock = DockStyle.Top, Height = 48 };
-            bar.Controls.Add(new Label { Text = "Show:", AutoSize = true, Location = new Point(0, 14), Font = new Font("Segoe UI", 10F) });
-            _archiveKind = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(56, 10), Width = 180, Font = new Font("Segoe UI", 10.5F) };
-            _archiveKind.Items.AddRange(new object[] { "Products", "Suppliers", "Users", "Categories" });
-            _archiveKind.SelectedIndex = 0;
-            _archiveKind.SelectedIndexChanged += (s, e) => LoadArchive();
-            _archiveNote = new Label { AutoSize = true, Location = new Point(256, 14), ForeColor = Color.DimGray, Font = new Font("Segoe UI", 10F) };
-            bar.Controls.Add(_archiveKind);
-            bar.Controls.Add(_archiveNote);
-
-            _archiveGrid = new DataGridView();
-            _archiveGrid.Dock = DockStyle.Fill;
-            _archiveGrid.BackgroundColor = Color.White;
-            _archiveGrid.RowHeadersVisible = false;
-            _archiveGrid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
-            _archiveGrid.Columns.Add("code", "Code");
-            _archiveGrid.Columns.Add("name", "Name");
-            _archiveGrid.Columns.Add("info", "Details");
-            _archiveGrid.Columns.Add("when", "Archived on");
-            _archiveGrid.Columns.Add("by", "Archived by");
-            _archiveGrid.DefaultCellStyle.SelectionBackColor = Yellow;
-            _archiveGrid.DefaultCellStyle.SelectionForeColor = Color.Black;
-            Ui.PrepareGrid(_archiveGrid);
-            Ui.AddActionButtons(_archiveGrid, ("Restore", RestoreArchived));
-
             body.AutoScroll = false;
-            body.Controls.Add(_archiveGrid);
+
+            _archiveTabs = new TabControl();
+            _archiveTabs.Dock = DockStyle.Fill;
+            _archiveTabs.DrawMode = TabDrawMode.OwnerDrawFixed;
+            _archiveTabs.SizeMode = TabSizeMode.Fixed;
+            _archiveTabs.ItemSize = new Size(170, 32);
+            _archiveTabs.Padding = new Point(6, 4);
+            _archiveTabs.Font = new Font("Segoe UI", 10F, FontStyle.Bold);
+
+            foreach (string kind in ArchiveKinds)
+            {
+                string k = kind;
+                var page = new TabPage(kind);
+                page.BackColor = Color.Cornsilk;
+
+                var grid = new DataGridView();
+                grid.Dock = DockStyle.Fill;
+                grid.BackgroundColor = Color.White;
+                grid.RowHeadersVisible = false;
+                grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+                grid.Columns.Add("code", k == "Users" ? "Username" : "Code");
+                grid.Columns.Add("name", k == "Products" ? "Product" : k == "Users" ? "Full name" : "Name");
+                if (k != "Categories")
+                    grid.Columns.Add("info", k == "Products" ? "Category" : k == "Suppliers" ? "City" : "Role");
+                grid.Columns.Add("when", "Archived on");
+                grid.Columns.Add("by", "Archived by");
+                grid.DefaultCellStyle.SelectionBackColor = Yellow;
+                grid.DefaultCellStyle.SelectionForeColor = Color.Black;
+                Ui.PrepareGrid(grid);
+                Ui.AddActionButtons(grid, ("Restore", id => RestoreArchived(k, id)));
+
+                page.Controls.Add(grid);
+                _archiveTabs.TabPages.Add(page);
+                _archiveGrids[kind] = grid;
+            }
+
+            _archiveTabs.DrawItem += (s, e) =>
+            {
+                bool on = e.Index == _archiveTabs.SelectedIndex;
+                Rectangle r = _archiveTabs.GetTabRect(e.Index);
+                using (var back = new SolidBrush(on ? Yellow : Color.White)) e.Graphics.FillRectangle(back, r);
+                e.Graphics.DrawRectangle(Pens.Black, r.X, r.Y, r.Width - 1, r.Height - 1);
+                TextRenderer.DrawText(e.Graphics, _archiveTabs.TabPages[e.Index].Text, _archiveTabs.Font, r, Color.Black,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            };
+
+            body.Controls.Add(_archiveTabs);
+
+            var bar = new Panel { Dock = DockStyle.Top, Height = 52 };
+            Func<string, int, int> caption = (text, x) =>
+            {
+                var l = new Label { Text = text, AutoSize = true, Location = new Point(x, 16), Font = new Font("Segoe UI", 10F) };
+                bar.Controls.Add(l);
+                return l.PreferredWidth;
+            };
+
+            int px = 0;
+            px += caption("Search", px) + 8;
+            _archiveSearch = new TextBox { Location = new Point(px, 12), Width = 180, Font = new Font("Segoe UI", 10.5F) };
+            bar.Controls.Add(_archiveSearch);
+            px += 196;
+
+            px += caption("Archived by", px) + 8;
+            _archiveBy = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Location = new Point(px, 12), Width = 150, Font = new Font("Segoe UI", 10.5F) };
+            _archiveBy.Items.Add("Anyone");
+            _archiveBy.SelectedIndex = 0;
+            bar.Controls.Add(_archiveBy);
+            px += 166;
+
+            px += caption("From", px) + 8;
+            _archiveFrom = new DateTimePicker { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = 120, Location = new Point(px, 12) };
+            bar.Controls.Add(_archiveFrom);
+            px += 132;
+
+            px += caption("To", px) + 8;
+            _archiveTo = new DateTimePicker { Format = DateTimePickerFormat.Short, ShowCheckBox = true, Checked = false, Width = 120, Location = new Point(px, 12) };
+            bar.Controls.Add(_archiveTo);
+            px += 136;
+
+            Button clear = SmallButton("Clear", 80, () =>
+            {
+                _archiveSearch.Text = "";
+                _archiveBy.SelectedIndex = 0;
+                _archiveFrom.Checked = false;
+                _archiveTo.Checked = false;
+            });
+            clear.Location = new Point(px, 9);
+            bar.Controls.Add(clear);
+
+            _archiveSearch.TextChanged += (s, e) => LoadArchive(false);
+            _archiveBy.SelectedIndexChanged += (s, e) => LoadArchive(false);
+            _archiveFrom.ValueChanged += (s, e) => LoadArchive(false);
+            _archiveTo.ValueChanged += (s, e) => LoadArchive(false);
+
             body.Controls.Add(bar);
         }
 
-        private void LoadArchive()
+        private void LoadArchive(bool reload)
         {
             try
             {
-                string kind = Convert.ToString(_archiveKind.SelectedItem);
-                DataTable t = Repo.Archived(kind);
-                Ui.Fill(_archiveGrid, t, r => new object[]
+                if (reload || _archiveData.Count == 0)
                 {
-                    r["Code"], r["Name"], r["Info"],
-                    r["ArchivedAt"] == DBNull.Value ? "" : Convert.ToDateTime(r["ArchivedAt"]).ToString("MMM dd, yyyy  hh:mm tt"),
-                    r["ArchivedBy"]
-                }, "ID");
-                _archiveNote.Text = t.Rows.Count == 0 ? "Nothing archived here." : t.Rows.Count + " archived";
+                    foreach (string kind in ArchiveKinds) _archiveData[kind] = Repo.Archived(kind);
+
+                    string keep = Convert.ToString(_archiveBy.SelectedItem);
+                    var people = new SortedSet<string>();
+                    foreach (DataTable t in _archiveData.Values)
+                        foreach (DataRow r in t.Rows)
+                        {
+                            string who = Convert.ToString(r["ArchivedBy"]);
+                            if (who.Length > 0) people.Add(who);
+                        }
+
+                    _archiveBy.Items.Clear();
+                    _archiveBy.Items.Add("Anyone");
+                    foreach (string who in people) _archiveBy.Items.Add(who);
+                    int at = _archiveBy.Items.IndexOf(keep);
+                    _archiveBy.SelectedIndex = at >= 0 ? at : 0;
+                }
+
+                string text = _archiveSearch.Text.Trim();
+                string by = _archiveBy.SelectedIndex > 0 ? Convert.ToString(_archiveBy.SelectedItem) : null;
+                DateTime? from = _archiveFrom.Checked ? (DateTime?)_archiveFrom.Value.Date : null;
+                DateTime? to = _archiveTo.Checked ? (DateTime?)_archiveTo.Value.Date : null;
+
+                for (int i = 0; i < ArchiveKinds.Length; i++)
+                {
+                    string kind = ArchiveKinds[i];
+                    DataGridView grid = _archiveGrids[kind];
+                    bool hasInfo = grid.Columns.Contains("info");
+
+                    DataTable shown = _archiveData[kind].Clone();
+                    foreach (DataRow r in _archiveData[kind].Rows)
+                    {
+                        if (text.Length > 0 &&
+                            Convert.ToString(r["Code"]).IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0 &&
+                            Convert.ToString(r["Name"]).IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0 &&
+                            Convert.ToString(r["Info"]).IndexOf(text, StringComparison.OrdinalIgnoreCase) < 0) continue;
+                        if (by != null && Convert.ToString(r["ArchivedBy"]) != by) continue;
+                        if (from.HasValue || to.HasValue)
+                        {
+                            if (r["ArchivedAt"] == DBNull.Value) continue;
+                            DateTime day = Convert.ToDateTime(r["ArchivedAt"]).Date;
+                            if (from.HasValue && day < from.Value) continue;
+                            if (to.HasValue && day > to.Value) continue;
+                        }
+                        shown.ImportRow(r);
+                    }
+
+                    Ui.Fill(grid, shown, r =>
+                    {
+                        string when = r["ArchivedAt"] == DBNull.Value ? "" : Convert.ToDateTime(r["ArchivedAt"]).ToString("MMM dd, yyyy  hh:mm tt");
+                        return hasInfo
+                            ? new object[] { r["Code"], r["Name"], r["Info"], when, r["ArchivedBy"] }
+                            : new object[] { r["Code"], r["Name"], when, r["ArchivedBy"] };
+                    }, "ID");
+                    _archiveTabs.TabPages[i].Text = kind + (shown.Rows.Count > 0 ? "  (" + shown.Rows.Count + ")" : "");
+                }
+                _archiveTabs.Invalidate();
             }
             catch (Exception ex)
             {
@@ -656,15 +847,14 @@ namespace BakBakProject
             }
         }
 
-        private void RestoreArchived(int id)
+        private void RestoreArchived(string kind, int id)
         {
-            string kind = Convert.ToString(_archiveKind.SelectedItem);
             try
             {
                 if (!Ui.Confirm("Restore this item? It will appear in the app again.", "Restore")) return;
                 Repo.Restore(kind, id);
-                LoadArchive();
-                _all = null;   // the price list re-reads when it is opened again
+                LoadArchive(true);
+                _all = null;
             }
             catch (InvalidOperationException ex)
             {
@@ -675,8 +865,6 @@ namespace BakBakProject
                 Ui.ShowError("Could not restore it.", ex);
             }
         }
-
-        // ================= 5. daily tools =================
 
         private void BuildDailyPage()
         {
@@ -699,8 +887,6 @@ namespace BakBakProject
             AddAction(body, "Reorder list", "Everything that needs restocking, with suggested amounts. Opens Reports.",
                 () => { AdminReports.StartWith = 10; Nav.GoTo(this, new AdminReports()); });
         }
-
-        // ================= 6. about =================
 
         private void BuildAboutPage()
         {

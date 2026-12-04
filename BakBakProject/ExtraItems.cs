@@ -7,10 +7,6 @@ using System.Windows.Forms;
 
 namespace BakBakProject
 {
-    /// <summary>
-    /// Lists products that have no card on the designed menu screens (anything added later under
-    /// Products / Categories). Staff can add them to the order; admins can change their price.
-    /// </summary>
     internal sealed class ExtraItemsForm : Form
     {
         private readonly bool _admin;
@@ -54,9 +50,11 @@ namespace BakBakProject
             _category.DropDownStyle = ComboBoxStyle.DropDownList;
             var hint = new Label
             {
-                Text = "Items added after the menu was designed",
+                Text = "Not on the menu screen",
                 ForeColor = Color.DimGray,
-                AutoSize = true,
+                AutoSize = false,
+                AutoEllipsis = true,
+                Size = new Size(190, 20),
                 Location = new Point(556, 15)
             };
             top.Controls.Add(_search);
@@ -136,7 +134,7 @@ namespace BakBakProject
             _category.Items.Add("All categories");
             foreach (string c in _items.Rows.Cast<DataRow>().Select(r => Convert.ToString(r["CategoryName"])).Distinct().OrderBy(x => x))
                 _category.Items.Add(c);
-            _category.SelectedIndex = 0;     // triggers ShowRows
+            _category.SelectedIndex = 0;
             ShowRows();
         }
 
